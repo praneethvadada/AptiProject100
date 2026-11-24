@@ -78,7 +78,7 @@ cd web && npm install && npm run dev   # or run it with hot reload on :5173 (pro
 ```
 
 Built so far: public pages (home, for everyone, plans, institutions + enquiry form), sign in (mobile/email code), join flow (how are you joining, verify + join code, about you, guardian step, waiting for guardian), guardian consent page, staff sign in at `/staff-login`, and a signed-in placeholder at `/app`.
-The CCC badge is a placeholder drawing; replace `CccBadge` in `web/src/components/ui.tsx` with the real artwork.
+No logos or badges are used anywhere yet. The header shows the text "NEBRIQO" only, until artwork is supplied.
 
 ## Learner app
 

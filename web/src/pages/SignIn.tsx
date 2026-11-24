@@ -92,7 +92,7 @@ export function SignIn() {
         {channel === 'mobile' ? 'Use an email code instead' : 'Use a mobile number instead'}
       </button>
       <div className="grow" />
-      <p className="muted" style={{ textAlign: 'center' }}>Part of the CCC team? <Link to="/staff-login">Staff sign in</Link></p>
+      <p className="muted" style={{ textAlign: 'center' }}>Staff or admin? <Link to="/staff-login">Staff sign in</Link></p>
     </FlowLayout>
   );
 }

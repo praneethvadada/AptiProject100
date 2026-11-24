@@ -168,7 +168,7 @@ export function Institutions() {
               {steps.map(([t, d], i) => <div key={t}><div className="num">{i + 1}</div><h3>{t}</h3><p>{d}</p></div>)}
             </div>
             <div className="card"><h3 style={{ fontFamily: 'var(--font-body)', fontSize: '1.3rem', marginBottom: 8 }}>What your admins see</h3>
-              <p className="muted">Seats used, batches and join codes, readiness by batch, invoices. A CCC super admin sets exactly what each of your admins can see and do, so each person gets only what their job needs.</p></div>
+              <p className="muted">Seats used, batches and join codes, readiness by batch, invoices. A super admin sets exactly what each of your admins can see and do, so each person gets only what their job needs.</p></div>
           </div>
           <div className="form-card">
             {sent ? (

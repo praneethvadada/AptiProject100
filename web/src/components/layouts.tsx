@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { Notice } from './ui';
-import { CccBadge, Constellation, Icon, Logo } from './ui';
+import { Constellation, Icon, Logo } from './ui';
 
 /** Top bar + footer for the public marketing pages (desktop first, collapses to a menu on phones). */
 export function PublicLayout({ children }: { children: ReactNode }) {
@@ -22,7 +22,6 @@ export function PublicLayout({ children }: { children: ReactNode }) {
           <div className="right">
             <Link to="/signin" className="signin">Sign in</Link>
             <Link to="/signup" className="btn">Sign up</Link>
-            <span className="ccc"><CccBadge /> Powered by CCC</span>
           </div>
           <button className="burger" aria-label={open ? 'Close menu' : 'Open menu'} aria-expanded={open} onClick={() => setOpen((o) => !o)}>
             <Icon name={open ? 'close' : 'menu'} />
@@ -33,8 +32,7 @@ export function PublicLayout({ children }: { children: ReactNode }) {
       <footer className="pub-foot">
         <div className="in">
           <Logo />
-          <span><a href="#privacy">Privacy</a> · <a href="#terms">Terms</a> · <a href="#help">Help</a> · © 2026 CCC</span>
-          <span className="ccc"><CccBadge /> Powered by CCC</span>
+          <span><a href="#privacy">Privacy</a> · <a href="#terms">Terms</a> · <a href="#help">Help</a></span>
         </div>
       </footer>
     </>
@@ -56,7 +54,6 @@ export function FlowLayout({ title, back, brand, children }: { title?: string; b
           <p>Aptitude, learnt in the right order. Start with a free baseline test, get a roadmap built around what you already know, and practise until you are test-ready.</p>
           <Constellation />
         </div>
-        <span className="ccc"><CccBadge /> Powered by CCC</span>
       </aside>
       <div className="auth-side">
         <div className="auth-bar">
@@ -64,7 +61,6 @@ export function FlowLayout({ title, back, brand, children }: { title?: string; b
           {brand && <span className="logo-m"><Logo /></span>}
           {title && <span className="title">{title}</span>}
           <span className="grow-bar" />
-          <span className="bar-ccc"><CccBadge size={34} /></span>
         </div>
         <div className="auth-card"><div className="flow-main">{demo && <Notice tone="warn" icon="info" title="Preview">This is a demo of individual sign-up, planned for a later phase. Institution students sign up with their college and roll number.</Notice>}{children}</div></div>
       </div>

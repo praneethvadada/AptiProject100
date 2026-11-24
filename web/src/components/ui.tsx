@@ -35,26 +35,10 @@ export function Icon({ name, size = 24, className }: { name: keyof typeof P; siz
 }
 
 /* ---------- Brand ---------- */
-export function LogoMark({ size = 28 }: { size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true">
-      <path d="M7 25 16 7l9 18" fill="none" stroke="#5a35d0" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
-      <circle cx="7" cy="25" r="3.2" fill="#5a35d0" /><circle cx="16" cy="7" r="3.2" fill="#2dd4bf" /><circle cx="25" cy="25" r="3.2" fill="#f5b83d" />
-    </svg>
-  );
-}
+/** Text wordmark only. No logo artwork is used anywhere until one is supplied. */
 export const Logo = ({ to = '/' }: { to?: string }) => (
-  <Link to={to} className="logo" aria-label="NEBRIQO home"><LogoMark /> NEBRIQO</Link>
+  <Link to={to} className="logo" aria-label="NEBRIQO home">NEBRIQO</Link>
 );
-/** Placeholder roundel: swap for the real CCC badge artwork when you have the file. */
-export function CccBadge({ size = 30 }: { size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 40 40" role="img" aria-label="CCC">
-      <circle cx="20" cy="20" r="18.5" fill="#f4f4f6" stroke="#c9cbd6" /><circle cx="20" cy="20" r="14" fill="none" stroke="#9a9db0" strokeDasharray="2 2" />
-      <text x="20" y="24" textAnchor="middle" fontFamily="Sora Variable, sans-serif" fontWeight="800" fontSize="10" fill="#1b1d2a">CCC</text>
-    </svg>
-  );
-}
 
 /* ---------- Form pieces ---------- */
 type FieldProps = { label: string; hint?: string; error?: string; children: ReactNode };
