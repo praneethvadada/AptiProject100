@@ -29,9 +29,9 @@ export function InstitutionSignIn() {
   }
   const ready = f.password && (mode === 'roll' ? f.collegeId && f.rollNumber.trim() : f.email.trim());
   return (
-    <FlowLayout title="Sign in" back="/">
-      <h1>Sign in</h1>
-      <p className="sub">Use the college and roll number you signed up with.</p>
+    <FlowLayout title="Roll number sign in" back="/signin">
+      <h1>Sign in with your roll number</h1>
+      <p className="sub">For college students who created a password with their college and roll number.</p>
       <form onSubmit={submit} noValidate>
         {mode === 'roll' ? (
           <>
@@ -53,8 +53,9 @@ export function InstitutionSignIn() {
       <div className="grow" />
       <div className="flow-foot">
         <button className="link-btn" type="button" onClick={() => { setMode(mode === 'roll' ? 'email' : 'roll'); setErr(null); }}>{mode === 'roll' ? 'Sign in with email instead' : 'Sign in with college and roll number'}</button>
-        <p className="muted" style={{ textAlign: 'center', marginTop: 8 }}>New here? <Link to="/signup">Create your account</Link></p>
+        <p className="muted" style={{ textAlign: 'center', marginTop: 8 }}>New here? <Link to="/signup/college">Create your account</Link></p>
         <p className="muted" style={{ textAlign: 'center' }}>Forgot your password? Ask your administrator to reset it.</p>
+        <p className="muted" style={{ textAlign: 'center' }}>Prefer a code? <Link to="/signin">Sign in with your mobile number</Link></p>
         <p className="muted" style={{ textAlign: 'center' }}>Staff or admin? <Link to="/staff-login">Sign in here</Link></p>
       </div>
     </FlowLayout>
@@ -100,12 +101,12 @@ export function StudentSignup() {
   const ready = f.collegeId && f.branchId && f.rollNumber.trim() && f.fullName.trim() && f.password.length >= 8 && f.confirm;
 
   return (
-    <FlowLayout title="Create your account" back="/signin">
+    <FlowLayout title="Create your account" back="/signin/college">
       <h1>Create your account</h1>
       <p className="sub">Use the details your college has on record. If they match, you go straight in.</p>
       {rejected && <Notice tone="warn" title="Your details do not match the college records">Check the fields marked below. If everything looks right, ask your administrator to check your entry.</Notice>}
       {err && !rejected && !err.errors.length && <Notice tone="err">{err.message}</Notice>}
-      {err?.code === 'ALREADY_REGISTERED' && <Notice tone="info">This roll number already has an account. <Link to="/signin">Sign in instead</Link>.</Notice>}
+      {err?.code === 'ALREADY_REGISTERED' && <Notice tone="info">This roll number already has an account. <Link to="/signin/college">Sign in instead</Link>.</Notice>}
       <form onSubmit={submit} noValidate>
         <Field label="College" error={fe('collegeId')}>
           <select className="input" value={f.collegeId} onChange={(e) => setF({ ...f, collegeId: e.target.value, branchId: '' })} aria-invalid={!!fe('collegeId')} autoFocus>
@@ -135,23 +136,8 @@ export function StudentSignup() {
         <button className="btn block" disabled={busy || !ready}>{busy ? 'Checking your details…' : 'Create account'}</button>
       </form>
       <div className="grow" />
-      <p className="muted" style={{ textAlign: 'center', marginTop: 16 }}>Already have an account? <Link to="/signin">Sign in</Link></p>
+      <p className="muted" style={{ textAlign: 'center', marginTop: 16 }}>Already have an account? <Link to="/signin/college">Sign in</Link></p>
     </FlowLayout>
   );
 }
 
-/* ================= Demo hub: individual learners (not part of phase 1) ================= */
-export function DemoHub() {
-  return (
-    <FlowLayout title="Preview" back="/signin">
-      <h1>Individual learners</h1>
-      <p className="sub">Signing up on your own, with a mobile code, a join code or a parent’s agreement, is planned for a later phase. These screens are working demos so you can see where it is heading.</p>
-      <Notice tone="info" title="Phase 1 is for institution students">Students sign up with their college, branch and roll number. <Link to="/signup">Create your account</Link> or <Link to="/signin">sign in</Link>.</Notice>
-      <div className="stack" style={{ marginTop: 12 }}>
-        <Link className="btn outline block" to="/demo/signin">Demo: sign in with a mobile code</Link>
-        <Link className="btn outline block" to="/join">Demo: join on my own or with a join code</Link>
-        <Link className="btn outline block" to="/plans">Preview: plans</Link>
-      </div>
-    </FlowLayout>
-  );
-}

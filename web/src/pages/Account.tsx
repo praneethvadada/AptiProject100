@@ -35,7 +35,7 @@ export function StaffLogin() {
         <button className="btn block" disabled={busy || !email || !password}>{busy ? 'Signing in…' : 'Sign in'}</button>
       </form>
       <div className="grow" />
-      <p className="muted" style={{ textAlign: 'center' }}>Student? <Link to="/signin">Sign in with your roll number</Link></p>
+      <p className="muted" style={{ textAlign: 'center' }}>Student? <Link to="/signin">Sign in with your mobile number</Link></p>
     </FlowLayout>
   );
 }

@@ -44,8 +44,8 @@ export function Home() {
               ))}
             </ol>
             <div className="cta">
-              <button className="btn" onClick={() => nav(user ? '/app' : '/signup')}><Icon name="arrow" size={20} /> {user ? 'Go to your home' : 'Sign up with your college'}</button>
-              <p>Your college adds you first. Pick your college and branch, enter your roll number and you are in.</p>
+              <button className="btn" onClick={() => nav(user ? '/app' : '/join')}><Icon name="arrow" size={20} /> {user ? 'Go to your home' : 'Get started'}</button>
+              <p>Sign in with your mobile number, then add the join code your college gave you.</p>
             </div>
           </div>
         </div>
@@ -55,9 +55,9 @@ export function Home() {
         <div className="pub-wrap">
           <h2>Three ways to join</h2>
           <div className="cards3">
-            <div className="card"><Icon name="flag" size={32} /><h3>With your college</h3><p>Your college has added your roll number. Choose your college and branch, sign up, and start learning straight away.</p><Link className="btn" to="/signup">Sign up</Link></div>
+            <div className="card"><Icon name="flag" size={32} /><h3>With a join code</h3><p>Your college, school or programme gives you a code. Enter it with your registration number and you are in. Your progress stays yours, always.</p><Link className="btn" to="/join">Join with a code</Link></div>
+            <div className="card"><Icon name="user" size={32} /><h3>On my own</h3><p>Sign up with your mobile number and start with the free baseline test.</p><Link className="btn outline" to="/join">Sign up</Link></div>
             <div className="card"><Icon name="users" size={32} /><h3>For my institution</h3><p>Colleges, branches, student lists, trainers and reports for every learner you bring on board.</p><Link className="btn outline" to="/institutions">Talk to us</Link></div>
-            <div className="card"><Icon name="user" size={32} /><h3>On my own <span className="badge">Preview</span></h3><p>Individual sign-up with a mobile code is planned for a later phase.</p><Link className="btn outline" to="/demo">See the preview</Link></div>
           </div>
         </div>
       </section>
@@ -78,7 +78,7 @@ export function Home() {
 /* ================= W2  Made for everyone ================= */
 export function Everyone() {
   const items = [
-    { icon: 'user', title: 'Learners', text: 'Know what to learn next, practise at the right pace and see your progress every day.', cta: 'Sign up', to: '/signup' },
+    { icon: 'user', title: 'Learners', text: 'Know what to learn next, practise at the right pace and see your progress every day.', cta: 'Sign up', to: '/join' },
     { icon: 'shield', title: 'Parents and guardians', text: 'A short weekly summary of your child’s learning, and full control of their data.', cta: 'See a sample weekly summary', to: '/signin' },
     { icon: 'users', title: 'Trainers', text: 'Run live classes from phones, see who is stuck and on what, and teach from ready guides.', cta: 'How classes work', to: '/institutions' },
     { icon: 'flag', title: 'Institutions and programmes', text: 'Seats, batches, reports and readiness for every learner you bring on board.', cta: 'Talk to us', to: '/institutions' },
@@ -109,24 +109,24 @@ export function Plans() {
     <PublicLayout>
       <div className="pub-wrap">
         <h1 className="page-title" style={{ paddingBottom: 8 }}>Plans</h1>
-        <Notice tone="warn" icon="info" title="Preview">Individual plans are planned for a later phase. In phase 1, students get access through their institution.</Notice>
+        <Notice tone="info" icon="info" title="Payments are not open yet">Pro and exam packs arrive later. For now, learners start free or join with a code from their institution.</Notice>
         <p className="muted" style={{ fontSize: '1.2rem', margin: '12px 0 28px' }}>Every plan starts with the same free baseline test. Your progress carries over whenever your plan changes.</p>
         <div className="plans">
           <div className="plan">
             <h3>Free</h3><div className="price">₹0</div><p className="sub">Always free</p>
             {list(['Baseline test and your roadmap', 'Daily warm-up', 'Two new topics a week', 'Practice levels 1 and 2', 'One sample mock test'])}
-            <Link className="btn outline block" to="/signup">Sign up</Link>
+            <Link className="btn outline block" to="/join">Get started</Link>
           </div>
           <div className="plan pro">
             <span className="badge">Most complete</span><h3>Pro</h3>
             <div className="price-note">Price announced at launch</div><p className="sub">Monthly or yearly, GST included</p>
             {list(['The full roadmap at your pace', 'All practice levels and speed drills', 'Every mock and company pattern', 'Mistake book with reviews', 'Weekly summary for a guardian'])}
-            <Link className="btn block" to="/demo">Choose Pro (preview)</Link>
+            <p className="muted" style={{ textAlign: 'center', fontWeight: 600 }}>Available later</p>
           </div>
           <div className="plan">
             <h3>Exam pack</h3><div className="price-note">Price announced at launch</div><p className="sub">One payment for a set number of months</p>
             {list(['Pro, focused on one exam', 'Mocks in that exam’s pattern', 'A plan sized to your exam date'])}
-            <Link className="btn outline block" to="/demo">Choose an exam pack (preview)</Link>
+            <p className="muted" style={{ textAlign: 'center', fontWeight: 600 }}>Available later</p>
           </div>
           <div className="plan">
             <h3>Institutions and programmes</h3><div className="price-note">Priced per learner, per year</div><p className="sub">By order or programme agreement</p>

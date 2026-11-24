@@ -19,6 +19,8 @@ const app = express();
 app.disable('x-powered-by');
 app.use(express.json({ limit: '1mb' }));
 
+app.use(require('./v1'));
+
 app.get('/health', (_req, res) => res.json({ service: SERVICE_NAME, status: 'UP', uptime: process.uptime(), timestamp: new Date().toISOString() }));
 app.get('/health/ready', async (_req, res) => {
   try {

@@ -17,10 +17,22 @@ volumes:
   analyticsprogress-pgdata:
 
 services:
+  # The nebriqo web app (Next.js). It calls the gateway's /v1 API.
   web:
+    build: ./frontend
+    ports:
+      - "${WEB_PORT:-13000}:3000"
+    environment:
+      API_URL: http://api-gateway:8080
+    networks: [public]
+    depends_on:
+      - api-gateway
+
+  # Admin console and the learner screens built earlier (React). Calls the gateway's /api.
+  web-admin:
     build: ./web
     ports:
-      - "${WEB_PORT:-13000}:80"
+      - "${WEB_ADMIN_PORT:-13001}:80"
     networks: [public]
     depends_on:
       - api-gateway
@@ -34,6 +46,9 @@ services:
       JWT_SECRET: ${JWT_SECRET:-dev-only-change-me}
       CORS_ORIGINS: ${CORS_ORIGINS:-*}
       AUTH_RATE_LIMIT: ${AUTH_RATE_LIMIT:-50}
+      INTERNAL_KEY: ${INTERNAL_KEY:-dev-internal-key}
+      OTP_DEV_MODE: ${OTP_DEV_MODE:-true}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
       AUTH_SERVICE_URL: http://auth-service:4001
       CONTENT_SERVICE_URL: http://content-service:4002
       AUTHOR_EDITING_SERVICE_URL: http://author-editing-service:4003
@@ -61,12 +76,13 @@ services:
       DB_USER: ${DB_USER:-postgres}
       DB_PASSWORD: ${DB_PASSWORD:-postgres}
       DB_NAME: auth_db
+      INTERNAL_KEY: ${INTERNAL_KEY:-dev-internal-key}
       JWT_SECRET: ${JWT_SECRET:-dev-only-change-me}
       ADMIN_EMAIL: ${ADMIN_EMAIL:-}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       ADMIN_NAME: ${ADMIN_NAME:-Administrator}
       OTP_DEV_MODE: ${OTP_DEV_MODE:-true}
-      PUBLIC_WEB_URL: ${PUBLIC_WEB_URL:-http://localhost:13000}
+      PUBLIC_WEB_URL: ${PUBLIC_WEB_URL:-http://localhost:13001}
     networks: [private]
     depends_on:
       auth-service-db: {condition: service_healthy}

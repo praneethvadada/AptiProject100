@@ -1,0 +1,19 @@
+{
+  "name": "nebriqo",
+  "private": true,
+  "packageManager": "pnpm@10.28.0",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "build": "pnpm -r --filter @nebriqo/shared build && pnpm --filter @nebriqo/api build && pnpm --filter @nebriqo/web build",
+    "dev": "pnpm --filter @nebriqo/shared build && pnpm -r --parallel --filter @nebriqo/api --filter @nebriqo/web dev",
+    "db:migrate": "pnpm --filter @nebriqo/api db:migrate",
+    "db:seed": "pnpm --filter @nebriqo/api db:seed",
+    "typecheck": "pnpm -r typecheck",
+    "lint": "pnpm -r lint",
+    "test": "pnpm --filter @nebriqo/shared test && pnpm --filter @nebriqo/api test",
+    "test:e2e": "pnpm --filter @nebriqo/web test:e2e"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": ["@prisma/client", "@prisma/engines", "prisma", "esbuild", "sharp", "@nestjs/core", "unrs-resolver"]
+  }
+}

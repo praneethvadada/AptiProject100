@@ -19,11 +19,11 @@ export function JoinWay() {
   const { draft, setDraft } = useSession();
   const pick = (way: 'own' | 'code') => { setDraft({ way }); nav('/join/verify'); };
   return (
-    <FlowLayout title="Join NEBRIQO" back="/demo">
+    <FlowLayout title="Join NEBRIQO" back="/">
       <h1>How are you joining NEBRIQO?</h1>
       <p className="sub">One account works for all of these. You can add more later.</p>
+      <button className="opt" aria-pressed={draft.way === 'code'} onClick={() => pick('code')}><Icon name="flag" size={32} /><div><b>With a join code</b><span>Your college, school or programme gave you a code. Recommended for students of an institution.</span></div></button>
       <button className="opt" aria-pressed={draft.way === 'own'} onClick={() => pick('own')}><Icon name="user" size={32} /><div><b>On my own</b><span>Start free with the baseline test. Upgrade only if you want the full roadmap.</span></div></button>
-      <button className="opt" aria-pressed={draft.way === 'code'} onClick={() => pick('code')}><Icon name="flag" size={32} /><div><b>With a join code</b><span>Your school, college, coaching centre or programme gave you a code.</span></div></button>
       <button className="opt" aria-pressed={false} onClick={() => nav('/institutions')}><Icon name="users" size={32} /><div><b>For my institution</b><span>You want NEBRIQO for the learners at your school, college or centre.</span></div></button>
       <div className="grow" /><MiniSteps />
     </FlowLayout>
@@ -125,7 +125,7 @@ export function JoinVerify() {
 
       {verified && (
         <>
-          <p className="sub" style={{ marginBottom: 8 }}>We sent a 6-digit code to {draft.maskedTarget ?? 'your number'}. <Link to="/demo/signin" onClick={() => setDraft(null)}>Change number</Link></p>
+          <p className="sub" style={{ marginBottom: 8 }}>We sent a 6-digit code to {draft.maskedTarget ?? 'your number'}. <Link to="/signin" onClick={() => setDraft(null)}>Change number</Link></p>
           <p className="ok-line"><Icon name="check" size={20} /> Mobile number checked</p>
         </>
       )}
@@ -241,7 +241,7 @@ export function JoinAbout() {
         {hours >= 1 && <p className="muted" style={{ marginTop: -8 }}>About {Math.round(hours * 12)} minutes a day on 5 days. You can change this any time.</p>}
         {minor && <Notice tone="info" icon="shield" title="You are under 18">A parent or guardian needs to agree before we keep your learning. That is the next step.</Notice>}
         {age !== null && age < 5 && <Notice tone="err">Please check the date of birth.</Notice>}
-        {err && <Notice tone="err" title={err.code === 'JOIN_NOT_ON_LIST' ? 'We could not match you to the programme list' : undefined}>{err.errors[0]?.message ?? err.message} {['JOIN_NOT_ON_LIST', 'JOIN_CODE_ENDED', 'JOIN_PLACES_FULL', 'REGISTRATION_IN_USE'].includes(err.code) && <Link to="/join/verify">Go back and check the code</Link>}{err.code === 'SIGNUP_TOKEN_INVALID' && <Link to="/demo/signin">Verify your number again</Link>}</Notice>}
+        {err && <Notice tone="err" title={err.code === 'JOIN_NOT_ON_LIST' ? 'We could not match you to the programme list' : undefined}>{err.errors[0]?.message ?? err.message} {['JOIN_NOT_ON_LIST', 'JOIN_CODE_ENDED', 'JOIN_PLACES_FULL', 'REGISTRATION_IN_USE'].includes(err.code) && <Link to="/join/verify">Go back and check the code</Link>}{err.code === 'SIGNUP_TOKEN_INVALID' && <Link to="/signin">Verify your number again</Link>}</Notice>}
         <div className="grow" />
         <div className="flow-foot"><button className="btn block" disabled={!valid || busy}>{busy ? 'Creating your account…' : 'Continue'}</button></div>
       </form>
@@ -287,7 +287,7 @@ export function JoinGuardian() {
         </Field>
         <div className="panel"><h3>What happens</h3>
           <ul><li>They get an SMS or WhatsApp with a short note on what we keep and why.</li><li>They agree with their own code. It takes about a minute.</li><li>Until then we keep only your sign-in details.</li><li>The request stays open for 7 days.</li></ul></div>
-        {err?.code === 'SIGNUP_TOKEN_INVALID' && <Notice tone="err">{err.message} <Link to="/demo/signin">Verify again</Link></Notice>}
+        {err?.code === 'SIGNUP_TOKEN_INVALID' && <Notice tone="err">{err.message} <Link to="/signin">Verify again</Link></Notice>}
         <div className="grow" />
         <div className="flow-foot"><button className="btn block" disabled={busy || same || digits(num).length < 10}>{busy ? 'Sending…' : 'Send request'}</button></div>
       </form>
@@ -319,7 +319,7 @@ export function JoinWaiting() {
   }, [user]);
 
   if (loading) return <FlowLayout brand><p className="muted">Loading…</p></FlowLayout>;
-  if (!user) return <Navigate to="/demo/signin" replace />;
+  if (!user) return <Navigate to="/signin" replace />;
   if (user.consentStatus === 'not_required') return <Navigate to="/app" replace />;
 
   async function resend(guardianMobile?: string) {

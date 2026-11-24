@@ -37,7 +37,7 @@ export function SignIn() {
   /* ---- Step 2: enter the code ---- */
   if (o.sent) {
     return (
-      <FlowLayout title="Sign in" back="/demo/signin">
+      <FlowLayout title="Sign in" back="/signin">
         <h1>Enter the code</h1>
         <p className="sub">Sent to {o.sent.masked}. It is valid for 5 minutes.</p>
         <OtpInput autoFocus value={o.code} onChange={o.setCode} onComplete={finish} invalid={codeInvalid} disabled={o.busy || locked || deactivated} />
@@ -69,7 +69,7 @@ export function SignIn() {
 
   /* ---- Step 1: mobile or email ---- */
   return (
-    <FlowLayout title="Sign in (demo)" back="/demo">
+    <FlowLayout title="Sign in" back="/">
       <h1>Sign in or create your account</h1>
       <p className="sub">One account for everything you do on NEBRIQO.</p>
       <form onSubmit={sendCode} noValidate>
@@ -92,7 +92,8 @@ export function SignIn() {
         {channel === 'mobile' ? 'Use an email code instead' : 'Use a mobile number instead'}
       </button>
       <div className="grow" />
-      <p className="muted" style={{ textAlign: 'center' }}>Staff or admin? <Link to="/staff-login">Staff sign in</Link></p>
+      <p className="muted" style={{ textAlign: 'center' }}>College student with a password? <Link to="/signin/college">Use your roll number</Link></p>
+      <p className="muted" style={{ textAlign: 'center' }}>Staff or admin? <Link to="/staff-login">Sign in here</Link></p>
     </FlowLayout>
   );
 }

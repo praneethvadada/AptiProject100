@@ -7,7 +7,7 @@ const SECRET = process.env.JWT_SECRET || 'dev-only-change-me';
 const OTP_TTL_SEC = 300;       // "valid for 5 minutes"
 const RESEND_AFTER_SEC = 30;   // "Resend in 0:24"
 const MAX_SENDS_PER_HOUR = 5;
-const MAX_ATTEMPTS = 5;
+const MAX_ATTEMPTS = 3;
 // No SMS/email provider is wired yet: in dev mode the code is logged and returned to the caller as `devOtp`.
 const DEV_MODE = process.env.OTP_DEV_MODE !== 'false';
 

@@ -68,17 +68,23 @@ The gateway listens on host port 18080 by default (8080 is used by another conta
 Details: `docs/auth-service.md`. Postman collection: `docs/postman/auth-service.postman_collection.json`.
 The first admin is created on startup from `ADMIN_EMAIL` / `ADMIN_PASSWORD` in `.env`.
 
-## Web app (`web/`)
+## Web apps
 
-React + Vite + TypeScript, built to the NEBRIQO screens. It is served by nginx (container `web`, host port `WEB_PORT`, default **13000**), which forwards `/api` to the gateway, so the browser only ever talks to the gateway.
+| App | Port | What it is |
+|---|---|---|
+| **NEBRIQO web app** (`frontend/`) | 13000 | The Next.js app from the `nebriqo 2` repository, copied in unchanged (including its logo and "Powered by CCC"). Public site, sign in with a mobile or email code, joining with or without a join code, About you, lessons, bookmarks, access and account. |
+| **Admin console and learner screens** (`web/`) | 13001 | The React app built earlier: admin console (`/staff-login`), Constellation, practice and results. To be restyled with the nebriqo components later. |
+
+The nebriqo web app talks to the gateway's **`/v1` API** (`gateway/src/v1/`), which keeps that app's exact contract (cookie sessions, error codes, field names) and translates each call to our services:
+- auth-service (`/internal/v1/*`): sign-in by code, people, join codes and registration checks, About you, places and access.
+- content-service (`/internal/v1/topics`): topics and lessons, converted into the parts and blanks the app expects.
+- analyticsprogress-service (`/internal/v1/*`): lesson progress, the free plan's two-topics-a-week limit, bookmarks and "tell me when it is ready".
+
+There is no SMS provider yet: in development the sign-in code is printed in the gateway log and readable at `GET http://localhost:18080/v1/dev/last-otp?destination=<number>`. `/internal` routes are never forwarded from outside.
 
 ```bash
-docker compose up --build        # open http://localhost:13000
-cd web && npm install && npm run dev   # or run it with hot reload on :5173 (proxies /api to localhost:18080)
+docker compose up --build    # NEBRIQO app http://localhost:13000, admin console http://localhost:13001
 ```
-
-Built so far: public pages (home, for everyone, plans, institutions + enquiry form), sign in (mobile/email code), join flow (how are you joining, verify + join code, about you, guardian step, waiting for guardian), guardian consent page, staff sign in at `/staff-login`, and a signed-in placeholder at `/app`.
-No logos or badges are used anywhere yet. The header shows the text "NEBRIQO" only, until artwork is supplied.
 
 ## Learner app
 
@@ -92,12 +98,11 @@ Admins who sign in at `/staff-login` land in the admin console at `/app`: overvi
 
 The screens are used as a theme and content guide, not copied pixel for pixel. Layouts adapt from phone to desktop: sign in, join and guardian pages become a split brand panel and form card; the learner app gets a side menu, card grids and two-column topic and practice pages; admin tables scroll sideways on small screens.
 
-## Phase 1 scope: institution students
+## Phase 1 flow: institution students
 
-Phase 1 is for students of institutions (colleges), as set out in the original brief:
-- The admin adds colleges, branches and students (single or bulk). That is the master data.
-- A student signs up at `/signup`: college and branch from dropdowns, roll number, name, optional email and mobile, password. If the roll number matches that college and branch (and any name, email or mobile the admin recorded), the student is approved automatically and lands on the home page. A mismatch is shown against the exact field.
-- Students sign in at `/signin` with college + roll number + password (or email + password). A student cannot edit their details afterwards; only the admin can. Everyone has a read-only profile page (`/app/profile`) with change password.
-- Admin, content author, content reviewer, programme coordinator and trainer accounts are created by the admin and sign in at `/staff-login`. A temporary password must be changed at first sign-in.
-
-Kept as **demos** for a later phase (labelled "Preview" in the app, entry at `/demo`): mobile and email code sign-in, joining on your own, join codes, guardian consent and the Plans page.
+This follows the flow in the NEBRIQO release 1 repository (`nebriqo 2`):
+- **Sign in** (`/signin`): enter a mobile number (or email) and the 6-digit code. There is no college dropdown. An existing learner goes straight home; a new person continues to joining.
+- **Join** (`/join`): choose "With a join code" (first option, for students of an institution) or "On my own". With a code, the student types the join code and, if the code is tied to a college list, their registration number. The college, branch and programme are named in full and the registration number is checked against the master list the admin uploaded. Then "About you" and home. Learners under 18 are taken to the guardian step first.
+- **The admin** adds colleges, branches and students (the master list), then creates join codes (optionally linked to a college and branch, with "check the registration number" switched on) and gives them to each batch.
+- Staff and admin accounts sign in with email and password at `/staff-login`. A temporary password must be changed at first sign-in. Every role has a read-only profile page.
+- **Still available, as a secondary option:** college dropdown + roll number + password (`/signin/college`, `/signup/college`). Plans and payments are not open: the Plans page says so and the nav does not link to it.

@@ -1,0 +1,53 @@
+@import "tailwindcss";
+
+/* Cosmic Bloom 2.0 tokens. Colours are checked for WCAG 2.2 AA in the audit (docs/RELEASE-1.md). */
+@theme {
+  --color-violet: #5B36D1;        /* Orbit Violet: every action */
+  --color-violet-dark: #4A28B8;
+  --color-violet-soft: #A78BFA;   /* outlines on dark backgrounds only */
+  --color-cosmos: #10162F;        /* Deep Cosmos: public hero only */
+  --color-cosmos-2: #182044;
+  --color-lav: #F0EBFF;
+  --color-bg: #F8FAFF;
+  --color-ink: #172033;
+  --color-slate: #526078;
+  --color-line: #E2E8F0;
+  --color-control: #7C8BA1;       /* borders of inputs and options: 3:1 on white */
+  --color-mint: #2DD4BF;          /* decoration on dark only, never text on white */
+  --color-amber: #F5B841;
+  --color-ok: #0F766E;
+  --color-ok-bg: #ECFDF5;
+  --color-err: #BE185D;
+  --color-err-bg: #FDF2F8;
+  --color-warn: #B45309;
+  --color-warn-bg: #FFFBEB;
+  --color-info: #1D4ED8;
+  --color-info-bg: #EFF6FF;
+  --font-sans: "Inter Variable", Inter, system-ui, sans-serif;
+  --font-display: "Sora", "Inter Variable", system-ui, sans-serif;
+  --radius-card: 14px;
+}
+
+@layer base {
+  html { -webkit-text-size-adjust: 100%; }
+  body { @apply bg-bg text-ink font-sans antialiased; font-size: 16px; line-height: 1.5; }
+  h1, h2, h3 { @apply text-ink; line-height: 1.25; }
+  a { color: inherit; }
+  :focus-visible { outline: 3px solid var(--color-violet); outline-offset: 2px; border-radius: 6px; }
+  .on-dark :focus-visible { outline-color: var(--color-violet-soft); }
+  input, select, textarea, button { font: inherit; }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+  }
+}
+
+@layer components {
+  .card { @apply bg-white border border-line rounded-[14px]; }
+  .skip-link { @apply absolute left-2 -top-20 z-50 bg-white text-violet px-4 py-3 rounded-lg font-semibold shadow; }
+  .skip-link:focus { top: 0.5rem; }
+  .skeleton { @apply rounded-lg bg-[#E8EDF5]; animation: pulse 1.6s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: 0.55; } }
+  .prose-lesson p { margin: 0 0 0.75rem; }
+  .prose-lesson ul { margin: 0 0 0.75rem; padding-left: 1.25rem; list-style: disc; }
+  .prose-lesson li { margin-bottom: 0.35rem; }
+}

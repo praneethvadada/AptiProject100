@@ -1,6 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { Notice } from './ui';
+import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { Constellation, Icon, Logo } from './ui';
 
 /** Top bar + footer for the public marketing pages (desktop first, collapses to a menu on phones). */
@@ -15,13 +14,12 @@ export function PublicLayout({ children }: { children: ReactNode }) {
           <nav aria-label="Main">
             <NavLink to="/#how" onClick={close}>How it works</NavLink>
             <NavLink to="/everyone" onClick={close}>For everyone</NavLink>
-            <NavLink to="/plans" onClick={close}>Plans</NavLink>
             <NavLink to="/institutions" onClick={close}>Institutions</NavLink>
             <div className="menu-extra"><Link to="/signin" onClick={close}>Sign in</Link></div>
           </nav>
           <div className="right">
             <Link to="/signin" className="signin">Sign in</Link>
-            <Link to="/signup" className="btn">Sign up</Link>
+            <Link to="/join" className="btn">Sign up</Link>
           </div>
           <button className="burger" aria-label={open ? 'Close menu' : 'Open menu'} aria-expanded={open} onClick={() => setOpen((o) => !o)}>
             <Icon name={open ? 'close' : 'menu'} />
@@ -43,8 +41,6 @@ export function PublicLayout({ children }: { children: ReactNode }) {
 export function FlowLayout({ title, back, brand, children }: { title?: string; back?: string | boolean; brand?: boolean; children: ReactNode }) {
   const nav = useNavigate();
   const hasBack = back !== undefined && back !== false;
-  const { pathname } = useLocation();
-  const demo = pathname.startsWith('/join') || pathname.startsWith('/demo/') || pathname.startsWith('/g/');
   return (
     <div className="auth-page">
       <aside className="auth-brand">
@@ -62,7 +58,7 @@ export function FlowLayout({ title, back, brand, children }: { title?: string; b
           {title && <span className="title">{title}</span>}
           <span className="grow-bar" />
         </div>
-        <div className="auth-card"><div className="flow-main">{demo && <Notice tone="warn" icon="info" title="Preview">This is a demo of individual sign-up, planned for a later phase. Institution students sign up with their college and roll number.</Notice>}{children}</div></div>
+        <div className="auth-card"><div className="flow-main">{children}</div></div>
       </div>
     </div>
   );

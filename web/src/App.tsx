@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { Everyone, Home, Institutions, Plans } from './pages/Public';
 import { SignIn } from './pages/SignIn';
-import { DemoHub, InstitutionSignIn, StudentSignup } from './pages/Institution';
+import { InstitutionSignIn, StudentSignup } from './pages/Institution';
 import { JoinAbout, JoinGuardian, JoinVerify, JoinWaiting, JoinWay } from './pages/Join';
 import { GuardianConsent } from './pages/Guardian';
 import { AppEntry, StaffLogin } from './pages/Account';
@@ -25,10 +25,10 @@ export default function App() {
         <Route path="/everyone" element={<Everyone />} />
         <Route path="/plans" element={<Plans />} />
         <Route path="/institutions" element={<Institutions />} />
-        <Route path="/signin" element={<InstitutionSignIn />} />
-        <Route path="/signup" element={<StudentSignup />} />
-        <Route path="/demo" element={<DemoHub />} />
-        <Route path="/demo/signin" element={<SignIn />} />
+        <Route path="/signin" element={<SignIn />} />
+        <Route path="/signin/college" element={<InstitutionSignIn />} />
+        <Route path="/signup" element={<Navigate to="/join" replace />} />
+        <Route path="/signup/college" element={<StudentSignup />} />
         <Route path="/staff-login" element={<StaffLogin />} />
         <Route path="/join" element={<JoinWay />} />
         <Route path="/join/verify" element={<JoinVerify />} />

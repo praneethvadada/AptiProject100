@@ -37,6 +37,9 @@ app.get('/health/services', async (_req, res) => {
   res.status(allUp ? 200 : 503).json({ gateway: 'UP', status: allUp ? 'UP' : 'DEGRADED', services: results });
 });
 
+// ---- The nebriqo web app's /v1 API (cookie sessions), translated to our services ----
+app.use('/v1', require('./v1'));
+
 // ---- Auth/authz first, then route to the right service ----
 app.use('/api', auth);
 

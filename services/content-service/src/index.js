@@ -66,6 +66,46 @@ app.get('/topics/:slug/lesson', requireUser, asyncHandler(async (req, res) => {
   res.json({ ready: true, topic: { slug: t.slug, name: t.name, subject: t.subject, week: t.week }, chunks });
 }));
 
+
+// ---- Shape used by the nebriqo web app (/v1/content/*, served by the gateway) ----
+// Each lesson chunk becomes one "part" with a kind, a plain-text body and, where needed, one blank to fill.
+function toPart(slug, chunk, i) {
+  const body = [];
+  let kind = 'concept', blank = null;
+  for (const b of chunk.blocks) {
+    if (b.type === 'p') body.push(b.text);
+    else if (b.type === 'callout') body.push(b.lines.map((l) => l.replace(/\*\*/g, '')).join('\n'));
+    else if (b.type === 'formula') { body.push(b.items.map((x) => `- ${x}`).join('\n')); if (kind === 'concept') kind = 'formula'; }
+    else if (b.type === 'worked') {
+      kind = 'example';
+      body.push([b.prompt, ...b.steps].join('\n'));
+      blank = { prompt: `${b.blank.before} ___ ${b.blank.after}`.replace(/\s+/g, ' ').trim(), answer: b.blank.answer, after: `${b.blank.before} ${b.blank.answer} ${b.blank.after}`.replace(/\s+/g, ' ').trim(), why: b.why || null };
+    } else if (b.type === 'quickcheck') {
+      kind = 'check';
+      body.push(b.question);
+      body.push(b.options.map((o, n) => `- ${'ABCD'[n]}) ${o}`).join('\n'));
+      const letter = 'ABCD'[b.options.indexOf(b.answer)];
+      blank = { prompt: 'Type the answer or its letter', answer: `${b.answer}|${letter}`, after: null, why: null };
+    }
+  }
+  return { id: `${slug}-${i}`, order: i, kind, title: chunk.title, body: body.join('\n\n'), formula: null, blank };
+}
+
+app.get('/internal/v1/topics', requireInternal, asyncHandler(async (_req, res) => {
+  const topics = await loadTopics();
+  res.json(topics.map((t) => ({ id: t.slug, name: t.name, track: t.subject, week: t.week, lessonStatus: t.status === 'ready' ? 'published' : 'in_preparation', chunksTotal: t.chunkCount })));
+}));
+
+app.get('/internal/v1/topics/:id', requireInternal, asyncHandler(async (req, res) => {
+  const t = (await pool.query('SELECT slug, name, subject, week, status, outline FROM topics WHERE slug = $1', [req.params.id])).rows[0];
+  if (!t) return res.status(404).json({ error: 'not_found', message: 'We could not find that topic. It may have moved.' });
+  const chunks = t.status === 'ready' ? (await pool.query('SELECT position, title, blocks FROM lesson_chunks WHERE topic_slug = $1 ORDER BY position', [t.slug])).rows : [];
+  res.json({
+    topicId: t.slug, topicName: t.name, track: t.subject, week: t.week, status: t.status === 'ready' ? 'published' : 'in_preparation', version: 1,
+    expectedNote: null, outline: t.status === 'ready' ? [] : t.outline, chunks: chunks.map((c, i) => toPart(t.slug, c, i)),
+  });
+}));
+
 app.use((_req, res) => res.status(404).json({ error: 'Not found', code: 'NOT_FOUND' }));
 app.use(errorHandler);
 
