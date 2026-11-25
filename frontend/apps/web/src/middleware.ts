@@ -1,6 +1,8 @@
 import { NextResponse, type NextRequest } from 'next/server';
 
 const API_URL = process.env.API_URL ?? 'http://localhost:4000';
+// Pages for people who are not signed in. Someone who is signed in goes straight to their home (never sees these).
+const PUBLIC_ONLY = ['/', '/signin', '/join', '/for-everyone', '/institutions', '/help', '/privacy', '/terms'];
 const PROTECTED = ['/home', '/learn', '/access', '/account', '/join-code', '/join/about', '/join/guardian'];
 
 function expiresSoon(jwt: string | undefined): boolean {
@@ -21,6 +23,20 @@ export async function middleware(req: NextRequest) {
   const { pathname, search } = req.nextUrl;
   const reqHeaders = new Headers(req.headers);
   reqHeaders.set('x-pathname', pathname + search);
+  // Signed in (a live access token, or a refresh token that can get one): public pages send them home.
+  // If the refresh fails, /home clears the cookies and sends them to sign in, so this cannot loop.
+  if (PUBLIC_ONLY.includes(pathname)) {
+    const at = req.cookies.get('nbq_at')?.value;
+    const rt = req.cookies.get('nbq_rt')?.value;
+    if (!expiresSoon(at) || rt) {
+      const url = req.nextUrl.clone();
+      url.pathname = '/home';
+      url.search = '';
+      const r = NextResponse.redirect(url);
+      r.headers.set('cache-control', 'no-store');
+      return r;
+    }
+  }
   const isProtected = PROTECTED.some((p) => pathname === p || pathname.startsWith(p + '/'));
   if (!isProtected) return NextResponse.next({ request: { headers: reqHeaders } });
 
