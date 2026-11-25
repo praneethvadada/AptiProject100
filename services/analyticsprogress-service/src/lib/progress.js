@@ -1,25 +1,11 @@
-const { callInternal } = require('./common');
+const { getRoadmap } = require('./config');
+const { RANK, rank } = require('./mastery');
+const pace = require('./pace');
 
-const CONTENT_URL = process.env.CONTENT_URL || 'http://localhost:4002';
 const TODAY = "(now() AT TIME ZONE 'Asia/Kolkata')::date"; // streaks and "today" follow India time
 
-// Status ladder and the rules to climb it (placeholders until the real mastery model is agreed).
-const RANK = { not_started: 0, learning: 1, practised: 2, mastered: 3, retained: 4 };
-const RULES = {
-  practised: { minAnswers: 15, accuracy: 0.7, window: 20 },
-  mastered: { minAnswers: 25, accuracy: 0.85, window: 25 },
-};
-const rank = (s) => RANK[s] ?? 0;
-
-// Topic list from content-service, cached for 30 s.
-let cache = { at: 0, topics: [] };
-async function getTopics() {
-  if (Date.now() - cache.at > 30_000) {
-    const { topics } = await callInternal(CONTENT_URL, '/internal/topics');
-    cache = { at: Date.now(), topics };
-  }
-  return cache.topics;
-}
+// Topic list (roadmap) from content-service via the config client (cached, last good copy if it is down).
+const getTopics = getRoadmap;
 
 async function loadStates(db, userId) {
   const rows = (await db.query('SELECT * FROM topic_progress WHERE user_id = $1', [userId])).rows;
@@ -60,6 +46,18 @@ async function addActivity(db, userId, kind, slug, delta) {
      ON CONFLICT (user_id, day, kind, topic_slug) DO UPDATE SET n = activity.n + $4`, [userId, kind, slug, delta]);
 }
 
-const requirementText = () => `Practised: ${Math.round(RULES.practised.accuracy * 100)}% over ${RULES.practised.minAnswers} or more questions`;
+// ---- pace stage (R-04) ----
+async function getPace(db, userId, slug) {
+  const r = (await db.query('SELECT stage, stage_since FROM topic_pace WHERE user_id = $1 AND topic_slug = $2', [userId, slug])).rows[0];
+  return { stage: r?.stage ?? pace.FIRST, since: r?.stage_since ?? null };
+}
 
-module.exports = { TODAY, RANK, RULES, rank, getTopics, loadStates, computeStates, windowStats, touchStreak, addActivity, requirementText };
+// Correctness of the answers given at the current stage since the student entered it, newest first.
+async function answersAtStage(db, userId, slug, { stage, since }, limit) {
+  const rows = (await db.query(
+    'SELECT correct FROM answer_log WHERE user_id = $1 AND topic_slug = $2 AND pace = $3 AND ($4::timestamptz IS NULL OR created_at >= $4) ORDER BY id DESC LIMIT $5',
+    [userId, slug, stage, since, limit])).rows;
+  return rows.map((r) => r.correct);
+}
+
+module.exports = { TODAY, RANK, rank, getTopics, loadStates, computeStates, windowStats, touchStreak, addActivity, getPace, answersAtStage };
