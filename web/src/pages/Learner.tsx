@@ -74,6 +74,8 @@ function Problem({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
 const Loading = () => <div aria-busy="true" aria-label="Loading"><div className="skeleton" /><div className="skeleton" /></div>;
 
 type TopicLite = { slug: string; name: string; subject: string; week: number; position: number; status: 'ready' | 'in_preparation'; targetSeconds: number; prerequisites: string[]; unlocks: string[]; chunkCount: number };
+const PACE_PHRASE: Record<string, string> = { learning: 'Learning pace', steady: 'Steady pace', test: 'Test pace', exam_ready: 'Exam-ready pace' };
+const pacePhrase = (stage?: string) => PACE_PHRASE[stage ?? 'steady'] ?? 'Steady pace';
 type Prog = { slug: string; status: Status; locked: boolean; answered: number; lessonChunksViewed: number; lessonCompleted: boolean };
 
 /* ---------------- L1 / L1D  Home ---------------- */
@@ -289,7 +291,8 @@ function Topic() {
   const { topic, tp, all, lesson } = data;
   const st = new Map<string, Prog>(all.topics.map((p: Prog) => [p.slug, p]));
   const count = data.sum.topics.find((x: any) => x.topicSlug === slug)?.questionCount ?? 0;
-  const limit = Math.round(topic.targetSeconds * 1.5);
+  const pace = tp.pace ?? { stage: 'steady', label: 'Steady', multiplier: 1.5, limitSeconds: Math.round(topic.targetSeconds * 1.5), toNext: null };
+  const limit = pace.limitSeconds;
   const setBy = user?.memberships?.[0]?.programme ?? (user as any)?.student?.collegeName;
   const need = topic.prerequisites.filter((p: any) => (st.get(p.slug)?.status === 'not_started' || st.get(p.slug)?.status === 'learning'));
 
@@ -318,8 +321,9 @@ function Topic() {
                   <div className="chips-wrap">{topic.unlocks.map((u: any) => <Link key={u.slug} to={`/app/topic/${u.slug}`} style={{ textDecoration: 'none' }}><StatusPill status={st.get(u.slug)!.status} locked={st.get(u.slug)!.locked} name={u.name} /></Link>)}</div>
                   <p className="subnote" style={{ marginTop: 12 }}>They open when {topic.name} reaches {tp.requirement}.</p></section>
               )}
-              <section className="cardx"><div className="kv"><div><small>Target time</small><b>{topic.targetSeconds} seconds a question</b></div><div><small>Your pace</small><b>Steady · {limit} seconds</b></div></div>
-                <p className="subnote" style={{ marginTop: 12 }}>{setBy ? `Set by ${setBy}. ` : 'Set by NEBRIQO. '}Steady gives you 1.5 times the target while you build accuracy.</p></section>
+              <section className="cardx"><div className="kv"><div><small>Target time</small><b>{topic.targetSeconds} seconds a question</b></div><div><small>Your pace</small><b>{pace.label} · {limit} seconds</b></div></div>
+                <p className="subnote" style={{ marginTop: 12 }}>{setBy ? `Set by ${setBy}. ` : 'Set by NEBRIQO. '}{pacePhrase(pace.stage)} gives you {pace.multiplier} times the target time.
+                  {pace.toNext?.next ? ` You move up after ${pace.toNext.accuracyNeededPercent}% over ${pace.toNext.needed} questions at this pace (${pace.toNext.answered} so far, ${pace.toNext.accuracyPercent}%).` : ''}</p></section>
             </>
           )}
         </div>
@@ -540,7 +544,7 @@ function PracticeRun() {
   return (
     <div className="practice-wrap">
       <PageBar title={`Practice · ${topic.data?.topic.name ?? ''}`} back={slug ? `/app/topic/${slug}` : undefined} />
-      <div className="qmeta"><span>Question {idx + 1} of {total} · Steady pace</span><span className={`timer${secs > limit ? ' over' : ''}`}><Icon name="clock" size={18} /> {mmss(secs)} of {mmss(limit)}</span></div>
+      <div className="qmeta"><span>Question {idx + 1} of {total} · {pacePhrase(data.session.pace)}</span><span className={`timer${secs > limit ? ' over' : ''}`}><Icon name="clock" size={18} /> {mmss(secs)} of {mmss(limit)}</span></div>
       <div className="progress" role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={answered}><i style={{ width: `${((idx + (fb ? 1 : 0)) / total) * 100}%` }} /></div>
       <h1 className="qstem">{q.stem}</h1>
       <div className="sure"><span>How sure are you?</span>
@@ -582,13 +586,14 @@ function Results() {
   return (
     <div className="practice-wrap stack">
       <PageBar title="Results" back="/app" />
-      <div><p className="ey-green">Orbit Complete</p><h1 className="page-h big-score">{r.correct} of {r.total} correct</h1><p className="subnote" style={{ fontSize: '1.1rem' }}>{name} · Steady pace · {r.minutes} {r.minutes === 1 ? 'minute' : 'minutes'}</p></div>
+      <div><p className="ey-green">Orbit Complete</p><h1 className="page-h big-score">{r.correct} of {r.total} correct</h1><p className="subnote" style={{ fontSize: '1.1rem' }}>{name} · {pacePhrase(r.pace)} · {r.minutes} {r.minutes === 1 ? 'minute' : 'minutes'}</p></div>
 
       {pr?.newStatus ? (
         <div className="star-card"><Icon name="star" size={40} /><div><p className="ey">New Star</p><h2>{name} is now {pr.newStatus === 'practised' ? 'Practised' : pr.newStatus === 'mastered' ? 'Mastered' : 'Retained'}</h2><p>{pr.accuracyPercent}% over your last {pr.window} questions.</p></div></div>
       ) : pr ? (
         <section className="cardx"><h2>Keep going</h2><p className="subnote">{pr.answeredTotal} {pr.answeredTotal === 1 ? 'question' : 'questions'} answered in {name} so far, {pr.accuracyPercent}% over the last {pr.window}. {pr.requirement}.</p></section>
       ) : <Notice tone="warn">Your answers are saved, but your topic status could not be updated just now.</Notice>}
+      {pr?.paceChange && <section className="cardx"><h2>Moving up to {pr.paceChange.label}</h2><p className="subnote">You answered well enough at your last pace. The next practice in {name} gives you less time per question.</p></section>}
 
       <div className="card-grid"><section className="cardx"><h2>Speed</h2>
         <div className="row-between" style={{ alignItems: 'center', gap: 14 }}><div className="progress" style={{ flex: 1 }}><i style={{ width: `${pct}%` }} /></div><span className="subnote">{r.medianSeconds} s</span></div>

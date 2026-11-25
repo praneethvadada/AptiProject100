@@ -9,7 +9,8 @@ const CONTENT_URL = process.env.CONTENT_URL || 'http://localhost:4002';
 const ANALYTICS_URL = process.env.ANALYTICS_URL || 'http://localhost:4007';
 const pool = makePool('quizpractice_db');
 
-const PACE = { name: 'steady', multiplier: 1.5 }; // limit = target x 1.5 while the learner builds accuracy
+// The student's pace stage for a topic comes from analyticsprogress-service (R-04). If it cannot be reached, practise at Steady.
+const FALLBACK_PACE = { stage: 'steady', multiplier: 1.5 };
 const DEFAULT_COUNT = 10;
 
 const app = express();
@@ -44,10 +45,11 @@ app.post('/practice/sessions', requireUser, asyncHandler(async (req, res) => {
   const qs = (await pool.query('SELECT id FROM questions WHERE topic_slug = $1 AND active ORDER BY random() LIMIT $2', [b.topicSlug, b.count])).rows;
   if (!qs.length) throw new ApiError(409, 'NO_QUESTIONS', 'There are no practice questions for this topic yet.');
 
-  const limit = Math.round(topic.targetSeconds * PACE.multiplier);
+  const pace = await callInternal(ANALYTICS_URL, `/internal/v1/pace/${req.user.id}/${encodeURIComponent(b.topicSlug)}`).catch((e) => { console.error('[quizpractice] pace stage unavailable, using Steady:', e.message); return FALLBACK_PACE; });
+  const limit = Math.round(topic.targetSeconds * pace.multiplier);
   const { rows } = await pool.query(
     `INSERT INTO practice_sessions (user_id, topic_slug, pace, target_seconds, limit_seconds, question_ids)
-     VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`, [req.user.id, b.topicSlug, PACE.name, topic.targetSeconds, limit, qs.map((x) => x.id)]);
+     VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`, [req.user.id, b.topicSlug, pace.stage, topic.targetSeconds, limit, qs.map((x) => x.id)]);
   res.status(201).json(await sessionView(rows[0].id, req.user.id));
 }));
 
@@ -106,8 +108,9 @@ app.post('/practice/sessions/:id/complete', requireUser, asyncHandler(async (req
   if (s.result) return res.json(s.result); // already finished: same answer again
 
   const answers = (await pool.query(
-    `SELECT a.question_no, a.correct, a.sure, a.seconds, a.mistake_code, m.title AS mistake_title
-     FROM session_answers a LEFT JOIN mistake_codes m ON m.code = a.mistake_code WHERE a.session_id = $1 ORDER BY a.question_no`, [s.id])).rows;
+    `SELECT a.question_no, a.correct, a.sure, a.seconds, a.mistake_code, m.title AS mistake_title, q.level
+     FROM session_answers a JOIN questions q ON q.id = a.question_id LEFT JOIN mistake_codes m ON m.code = a.mistake_code
+     WHERE a.session_id = $1 ORDER BY a.question_no`, [s.id])).rows;
   if (!answers.length) throw new ApiError(409, 'NOTHING_ANSWERED', 'Answer at least one question first.');
 
   const correct = answers.filter((a) => a.correct).length;
@@ -118,7 +121,7 @@ app.post('/practice/sessions/:id/complete', requireUser, asyncHandler(async (req
   try {
     progress = await callInternal(ANALYTICS_URL, '/internal/practice-completed', {
       method: 'POST',
-      body: { userId: req.user.id, topicSlug: s.topic_slug, sessionId: s.id, answers: answers.map((a) => ({ questionNo: a.question_no, correct: a.correct, sure: a.sure, seconds: a.seconds, mistakeCode: a.mistake_code, mistakeTitle: a.mistake_title })) },
+      body: { userId: req.user.id, topicSlug: s.topic_slug, sessionId: s.id, pace: s.pace, answers: answers.map((a) => ({ questionNo: a.question_no, correct: a.correct, sure: a.sure, seconds: a.seconds, level: a.level, mistakeCode: a.mistake_code, mistakeTitle: a.mistake_title })) },
     });
   } catch (e) { console.error('[quizpractice] could not record progress:', e.message); }
 
