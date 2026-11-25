@@ -8,6 +8,8 @@ const { issueTokens, hashToken } = require('../lib/tokens');
 const { USER_SELECT, findUser, fullUserDto } = require('../lib/users');
 const otp = require('../lib/otp');
 
+// Release 1 has no public sign-up: a student must join with a code from their college (spec 6.2).
+const ALLOW_SELF_SIGNUP = process.env.ALLOW_SELF_SIGNUP === 'true';
 const WEB_URL = process.env.PUBLIC_WEB_URL || 'http://localhost:13000';
 const CONSENT_DAYS = 7;
 const fieldErr = (status, code, message, field) => new ApiError(status, code, message, field ? [{ field, code, message }] : undefined);
@@ -28,7 +30,7 @@ router.post('/otp/verify', asyncHandler(async (req, res) => {
   const row = (await query(`${USER_SELECT} WHERE ${b.channel === 'mobile' ? 'u.mobile' : 'u.email'} = $1`, [target])).rows[0];
   if (!row) return res.json({ status: 'NEW_ACCOUNT', signupToken: otp.signSignupToken(b.channel, target), maskedTarget: otp.maskTarget(b.channel, target) });
 
-  if (!['learner', 'student'].includes(row.role)) throw new ApiError(403, 'USE_PASSWORD', 'This account signs in with an email and password.');
+  if (row.role !== 'student') throw new ApiError(403, 'USE_PASSWORD', 'This account signs in with an email and password.');
   if (row.status !== 'active') throw new ApiError(403, 'ACCOUNT_DISABLED', 'This account has been deactivated. Contact your administrator.');
   const tokens = await tx(async (db) => {
     await db.query('UPDATE users SET last_login_at = now() WHERE id = $1', [row.id]);
@@ -84,6 +86,13 @@ async function joinBatch(db, userId, jc, registrationNumber) {
   const masterId = await matchRegistration(db, jc, registrationNumber);
   await db.query('INSERT INTO memberships (user_id, join_code_id, registration_number) VALUES ($1,$2,$3)', [userId, jc.id, registrationNumber || null]);
   if (masterId) await db.query('UPDATE users SET master_student_id = $2, updated_at = now() WHERE id = $1', [userId, masterId]);
+  // The student's batch: from the join code, or from the roll list the admin organised into batches.
+  if (jc.batch_id) {
+    await db.query('UPDATE users SET batch_id = $2 WHERE id = $1', [userId, jc.batch_id]);
+    if (masterId) await db.query('UPDATE master_students SET batch_id = $2 WHERE id = $1 AND batch_id IS NULL', [masterId, jc.batch_id]);
+  } else if (masterId) {
+    await db.query('UPDATE users SET batch_id = (SELECT batch_id FROM master_students WHERE id = $2) WHERE id = $1 AND batch_id IS NULL', [userId, masterId]);
+  }
 }
 
 // ======================= Learner registration =======================
@@ -108,6 +117,7 @@ async function createConsentRequest(db, learner, guardianMobile) {
 
 router.post('/learners/register', asyncHandler(async (req, res) => {
   const b = schemas.learnerRegister.parse(req.body);
+  if (!b.joinCode && !ALLOW_SELF_SIGNUP) throw fieldErr(403, 'SELF_SIGNUP_CLOSED', 'NEBRIQO is open to college students for now. Ask your college for a join code.', 'joinCode');
   const { channel, target } = otp.readSignupToken(b.signupToken);
   const mobile = channel === 'mobile' ? target : null;
   const email = channel === 'email' ? target : b.email || null;
@@ -124,7 +134,7 @@ router.post('/learners/register', asyncHandler(async (req, res) => {
     const jc = b.joinCode ? await loadJoinCode(db, b.joinCode) : null;
     const { rows } = await db.query(
       `INSERT INTO users (role, email, mobile, full_name, dob, segment, goal, exam_date, hours_per_week)
-       VALUES ('learner',$1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
+       VALUES ('student',$1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
       [email, mobile, b.fullName, b.dob, b.segment, b.goal, b.examDate || null, b.hoursPerWeek]);
     const id = rows[0].id;
     if (jc) await joinBatch(db, id, jc, b.registrationNumber);

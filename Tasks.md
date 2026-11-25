@@ -1,5 +1,7 @@
 # Tasks: Praneeth and Raghuveer
 
+**Progress (Track A, Foundations):** A-01 to A-08 done. Next: A-09 (roadmap data, the 78 topics). What changed is described in `docs/contracts/auth-service.md`.
+
 Plan source: the CCC Functional Specification and `docs/ROLES-AND-SCREENS-PLAN.md` (roles, pages, services).
 Task sizes: **S** about 1–2 days · **M** about 3–5 days · **L** about 1–2 weeks. IDs like (LP-01) are the spec's requirement IDs.
 The split is a proposal: swap the two tracks if you prefer. What matters is that **each person owns separate folders and services**, so work does not collide.

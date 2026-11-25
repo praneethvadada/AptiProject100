@@ -46,4 +46,4 @@ export function useOtp(channel: 'mobile' | 'email') {
 
 /** Where to send someone right after they are signed in. */
 export const homeFor = (u: User) =>
-  u.role === 'learner' && (u.consentStatus === 'pending' || u.consentStatus === 'declined') ? '/join/waiting' : '/app';
+  u.role === 'student' && (u.consentStatus === 'pending' || u.consentStatus === 'declined') ? '/join/waiting' : '/app';

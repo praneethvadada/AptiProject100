@@ -106,3 +106,9 @@ This follows the flow in the NEBRIQO release 1 repository (`nebriqo 2`):
 - **The admin** adds colleges, branches and students (the master list), then creates join codes (optionally linked to a college and branch, with "check the registration number" switched on) and gives them to each batch.
 - Staff and admin accounts sign in with email and password at `/staff-login`. A temporary password must be changed at first sign-in. Every role has a read-only profile page.
 - **Still available, as a secondary option:** college dropdown + roll number + password (`/signin/college`, `/signup/college`). Plans and payments are not open: the Plans page says so and the nav does not link to it.
+
+## Repository layout and who owns what
+
+See Tasks.md. Docker Compose is split per track and merged through COMPOSE_FILE in .env: compose/platform.yml (auth, content, author-editing), compose/learning.yml (quizpractice, analyticsprogress, assessment, live-classroom) and compose/apps.yml (gateway and the two web apps). docker compose up --build works as before.
+The staff console (web/) is modules: web/src/shell/ (frame, menu, registry) and web/src/modules/ with admin, content, coordinator and trainer. Each role lands in its own module; a module is registered in web/src/shell/registry.ts.
+Contracts between services live in docs/contracts/. Auth-service integration tests: cd services/auth-service and run npm run test:e2e (the stack must be running).

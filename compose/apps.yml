@@ -1,0 +1,51 @@
+# Gateway and the two web apps. Shared: the gateway's service list is in gateway/src/config.js.
+
+services:
+  # The nebriqo web app (Next.js). It calls the gateway's /v1 API.
+  web:
+    build: ./frontend
+    ports:
+      - "${WEB_PORT:-13000}:3000"
+    environment:
+      API_URL: http://api-gateway:8080
+    networks: [public]
+    depends_on:
+      - api-gateway
+
+  # Admin console and the learner screens built earlier (React). Calls the gateway's /api.
+  web-admin:
+    build: ./web
+    ports:
+      - "${WEB_ADMIN_PORT:-13001}:80"
+    networks: [public]
+    depends_on:
+      - api-gateway
+
+  api-gateway:
+    build: ./gateway
+    ports:
+      - "${GATEWAY_PORT:-18080}:8080"
+    environment:
+      PORT: 8080
+      JWT_SECRET: ${JWT_SECRET:-dev-only-change-me}
+      CORS_ORIGINS: ${CORS_ORIGINS:-*}
+      AUTH_RATE_LIMIT: ${AUTH_RATE_LIMIT:-50}
+      INTERNAL_KEY: ${INTERNAL_KEY:-dev-internal-key}
+      OTP_DEV_MODE: ${OTP_DEV_MODE:-true}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      AUTH_SERVICE_URL: http://auth-service:4001
+      CONTENT_SERVICE_URL: http://content-service:4002
+      AUTHOR_EDITING_SERVICE_URL: http://author-editing-service:4003
+      QUIZPRACTICE_SERVICE_URL: http://quizpractice-service:4004
+      ASSESSMENT_SERVICE_URL: http://assessment-service:4005
+      LIVE_CLASSROOM_SERVICE_URL: http://live-classroom-service:4006
+      ANALYTICSPROGRESS_SERVICE_URL: http://analyticsprogress-service:4007
+    networks: [public, private]
+    depends_on:
+      - auth-service
+      - content-service
+      - author-editing-service
+      - quizpractice-service
+      - assessment-service
+      - live-classroom-service
+      - analyticsprogress-service

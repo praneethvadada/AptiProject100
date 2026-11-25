@@ -27,11 +27,13 @@ app.get('/health/ready', async (_req, res) => {
 });
 
 // Routes (the gateway strips the /api/auth prefix before forwarding)
+app.use(require('./routes/audit'));    // records admin changes (must come before the admin routers)
 app.use(require('./routes/public'));   // signup, login, refresh, logout, public dropdown data
 app.use(require('./routes/v1'));       // /internal/v1/* (called by the gateway for the nebriqo web app)
 app.use(require('./routes/learner'));  // OTP, learner join, guardian consent, enquiries
 app.use(require('./routes/account'));  // /me, /change-password
 app.use(require('./routes/adminJoin')); // /admin/join-codes, /admin/enquiries
+app.use(require('./routes/batches'));   // /admin/batches, /trainer/*, /internal/scope
 app.use(require('./routes/admin'));    // /admin/*  (admin only)
 
 app.use((_req, res) => res.status(404).json({ error: 'Not found', code: 'NOT_FOUND' }));

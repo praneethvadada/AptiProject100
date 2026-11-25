@@ -6,7 +6,8 @@ import { FlowLayout } from '../components/layouts';
 import { homeFor } from '../lib/useOtp';
 import { useSession } from '../lib/session';
 import { LearnerApp } from './Learner';
-import { AdminApp } from './Admin';
+import { ConsoleShell } from '../shell/ConsoleShell';
+import { moduleFor } from '../shell/registry';
 import { ChangePasswordForm, ProfileView } from './Profile';
 
 /** Email + password sign in for admin and staff (authors, reviewers, coordinators, trainers). */
@@ -47,9 +48,9 @@ export function AppHome() {
   const notice = (loc.state as { notice?: string } | null)?.notice;
   if (loading) return <FlowLayout brand><p className="muted">Loading…</p></FlowLayout>;
   if (!user) return <Navigate to="/signin" replace />;
-  if (user.role === 'learner' && (user.consentStatus === 'pending' || user.consentStatus === 'declined')) return <Navigate to="/join/waiting" replace />;
+  if (user.role === 'student' && (user.consentStatus === 'pending' || user.consentStatus === 'declined')) return <Navigate to="/join/waiting" replace />;
   const first = user.fullName.split(' ')[0];
-  const learner = user.role === 'learner';
+  const learner = user.role === 'student';
   return (
     <FlowLayout brand>
       <h1>Hello, {first}</h1>
@@ -69,11 +70,12 @@ export function AppEntry() {
   const { user, loading } = useSession();
   if (loading) return <FlowLayout brand><p className="muted">Loading…</p></FlowLayout>;
   if (!user) return <Navigate to="/signin" replace />;
-  if (user.role === 'learner' && (user.consentStatus === 'pending' || user.consentStatus === 'declined')) return <Navigate to="/join/waiting" replace />;
+  if (user.role === 'student' && (user.consentStatus === 'pending' || user.consentStatus === 'declined')) return <Navigate to="/join/waiting" replace />;
   if (user.mustChangePassword) {
     return <FlowLayout brand><h1>Set a new password</h1><p className="sub">Hello, {user.fullName.split(' ')[0]}.</p><ChangePasswordForm forced /></FlowLayout>;
   }
-  if (user.role === 'learner' || user.role === 'student') return <LearnerApp />;
-  if (user.role === 'admin') return <AdminApp />;
+  if (user.role === 'student') return <LearnerApp />;
+  const mod = moduleFor(user.role);
+  if (mod) return <ConsoleShell module={mod} />;
   return <AppHome />;
 }

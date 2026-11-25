@@ -1,118 +1,26 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { Link, NavLink, Navigate, Route, Routes, useNavigate, useParams } from 'react-router-dom';
-import { ApiError, authed } from '../lib/api';
-import { useSession } from '../lib/session';
-import { Field, Icon, Logo, Notice, TextInput, useLoad } from '../components/ui';
-import { ProfileView } from './Profile';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { Link, Navigate, Route, Routes, useParams } from 'react-router-dom';
+import { ApiError } from '../../lib/api';
+import { useSession } from '../../lib/session';
+import { Field, Icon, Notice, TextInput, useLoad } from '../../components/ui';
+import { BatchPage, BatchesPage } from './Batches';
+import { JoinCodeModal } from './JoinCodeModal';
+import { AuditPage } from './Audit';
+import { Confirm, Loading, Modal, PageHead, Pager, Problem, api, csvCell, download, roleLabel, useToast, when } from '../../shell/kit';
 
-const api = {
-  get: (p: string) => authed('GET', p),
-  post: (p: string, b?: unknown) => authed('POST', p, b ?? {}),
-  patch: (p: string, b: unknown) => authed('PATCH', p, b),
-  del: (p: string) => authed('DELETE', p),
-};
-
-/* ============ Shell, toast, modal, confirm ============ */
-const ToastCtx = createContext<(m: string) => void>(() => {});
-const useToast = () => useContext(ToastCtx);
-
-const NAV = [
-  { to: '/app', label: 'Overview', icon: 'home', end: true },
-  { to: '/app/colleges', label: 'Colleges', icon: 'flag' },
-  { to: '/app/join-codes', label: 'Join codes', icon: 'target' },
-  { to: '/app/people', label: 'People', icon: 'users' },
-  { to: '/app/enquiries', label: 'Enquiries', icon: 'tests' },
-] as const;
-
-function AdminShell({ children }: { children: ReactNode }) {
-  const { user, signOut } = useSession();
-  const [menu, setMenu] = useState(false);
-  const [toast, setToast] = useState<string | null>(null);
-  const timer = useRef<number>();
-  const say = useCallback((m: string) => { setToast(m); window.clearTimeout(timer.current); timer.current = window.setTimeout(() => setToast(null), 3500); }, []);
-  const cls = ({ isActive }: { isActive: boolean }) => (isActive ? 'active' : '');
-  const initials = (user?.fullName ?? '?').split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
-  return (
-    <ToastCtx.Provider value={say}>
-      <div className="app-root">
-        <header className="app-top">
-          <Logo to="/app" /><span className="with">Admin console</span>
-          <button className="who" aria-label="Account menu" aria-expanded={menu} onClick={() => setMenu((m) => !m)}><span className="name">{user?.fullName}</span><span className="avatar">{initials}</span></button>
-          {menu && <div className="menu-pop"><p>{user?.fullName}<br />{user?.email}</p><Link to="/app/profile" onClick={() => setMenu(false)}>Profile</Link><button onClick={() => void signOut()}>Sign out</button></div>}
-        </header>
-        <div className="app-body">
-          <nav className="side" aria-label="Admin">{NAV.map((n) => <NavLink key={n.to} to={n.to} end={'end' in n} className={cls}><Icon name={n.icon} />{n.label}</NavLink>)}</nav>
-          <main className="app-main wide">{children}</main>
-        </div>
-        <nav className="tabs-bar" aria-label="Admin">{NAV.map((n) => <NavLink key={n.to} to={n.to} end={'end' in n} className={cls}><Icon name={n.icon} size={26} />{n.label}</NavLink>)}</nav>
-        {toast && <div className="toast" role="status">{toast}</div>}
-      </div>
-    </ToastCtx.Provider>
-  );
-}
-
-function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
-  useEffect(() => {
-    const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    document.addEventListener('keydown', k);
-    return () => document.removeEventListener('keydown', k);
-  }, [onClose]);
-  return (
-    <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className={`modal${wide ? ' wide' : ''}`} role="dialog" aria-modal="true" aria-label={title}><h2>{title}</h2>{children}</div>
-    </div>
-  );
-}
-
-function Confirm({ title, text, label, danger, onConfirm, onClose }: { title: string; text: ReactNode; label: string; danger?: boolean; onConfirm: () => Promise<void>; onClose: () => void }) {
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<ApiError | null>(null);
-  return (
-    <Modal title={title} onClose={onClose}>
-      <p>{text}</p>
-      {err && <Notice tone="err">{err.message}</Notice>}
-      <div className="foot">
-        <button className="btn outline" onClick={onClose}>Cancel</button>
-        <button className={`btn${danger ? ' danger' : ''}`} disabled={busy} onClick={async () => { setBusy(true); setErr(null); try { await onConfirm(); } catch (e) { setErr(e as ApiError); setBusy(false); } }}>{busy ? 'Working…' : label}</button>
-      </div>
-    </Modal>
-  );
-}
-
-const PageHead = ({ title, crumbs, children }: { title: string; crumbs?: ReactNode; children?: ReactNode }) => (
-  <div>{crumbs && <p className="crumbs">{crumbs}</p>}<div className="row-between" style={{ alignItems: 'center', flexWrap: 'wrap' }}><h1 className="page-h">{title}</h1><div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>{children}</div></div></div>
-);
-const Loading = () => <div aria-busy="true"><div className="skeleton" /><div className="skeleton" /></div>;
-const Problem = ({ error, onRetry }: { error: unknown; onRetry?: () => void }) => <Notice tone="err" title="Could not load">{(error as ApiError)?.message} {onRetry && <button className="link-btn" onClick={onRetry}>Try again</button>}</Notice>;
-const when = (iso?: string | null) => (iso ? new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—');
-
-function download(name: string, text: string) {
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv' }));
-  a.download = name; a.click(); URL.revokeObjectURL(a.href);
-}
-const csvCell = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-
-function Pager({ page, limit, total, onPage }: { page: number; limit: number; total: number; onPage: (p: number) => void }) {
-  const pages = Math.max(1, Math.ceil(total / limit));
-  return (
-    <div className="pager"><span>{total === 0 ? 'No results' : `${(page - 1) * limit + 1}–${Math.min(page * limit, total)} of ${total}`}</span>
-      <span><button className="btn outline small" disabled={page <= 1} onClick={() => onPage(page - 1)}>Previous</button> <button className="btn outline small" disabled={page >= pages} onClick={() => onPage(page + 1)}>Next</button></span></div>
-  );
-}
-
-/** Generic "name + optional code" dialog for colleges and branches. */
-function NameCodeModal({ title, initial, onSave, onClose }: { title: string; initial?: { name: string; code: string | null }; onSave: (v: { name: string; code: string }) => Promise<void>; onClose: () => void }) {
+function NameCodeModal({ title, initial, withDomains, onSave, onClose }: { title: string; initial?: { name: string; code: string | null; emailDomains?: string[] }; withDomains?: boolean; onSave: (v: { name: string; code: string; domains: string[] }) => Promise<void>; onClose: () => void }) {
   const [name, setName] = useState(initial?.name ?? '');
   const [code, setCode] = useState(initial?.code ?? '');
+  const [domains, setDomains] = useState((initial?.emailDomains ?? []).join(', '));
   const [err, setErr] = useState<ApiError | null>(null);
   const [busy, setBusy] = useState(false);
-  async function submit(e: FormEvent) { e.preventDefault(); setBusy(true); setErr(null); try { await onSave({ name, code }); } catch (x) { setErr(x as ApiError); setBusy(false); } }
+  async function submit(e: FormEvent) { e.preventDefault(); setBusy(true); setErr(null); try { await onSave({ name, code, domains: domains.split(/[\s,;]+/).filter(Boolean) }); } catch (x) { setErr(x as ApiError); setBusy(false); } }
   return (
     <Modal title={title} onClose={onClose}>
       <form onSubmit={submit} noValidate>
         <Field label="Name" error={err?.field('name')}><TextInput value={name} onChange={(e) => setName(e.target.value)} autoFocus invalid={!!err?.field('name')} /></Field>
         <Field label="Code (optional)" error={err?.field('code')}><TextInput value={code} onChange={(e) => setCode(e.target.value)} /></Field>
+        {withDomains && <Field label="Student email domains (optional)" hint="Students sign in with a code sent to their college email, for example campus.edu. Separate several with commas." error={err?.field('emailDomains') ?? err?.field('emailDomains.0')}><TextInput value={domains} onChange={(e) => setDomains(e.target.value)} placeholder="campus.edu" /></Field>}
         {err && !err.errors.length && <Notice tone="err">{err.message}</Notice>}
         <div className="foot"><button type="button" className="btn outline" onClick={onClose}>Cancel</button><button className="btn" disabled={busy || !name.trim()}>{busy ? 'Saving…' : 'Save'}</button></div>
       </form>
@@ -165,14 +73,14 @@ function Colleges() {
     <div className="stack">
       <PageHead title="Colleges"><button className="btn" onClick={() => setDlg({ kind: 'new' })}>Add college</button></PageHead>
       {data.colleges.length === 0 ? <Notice tone="info" title="No colleges yet">Add your first college, then its branches and students.</Notice> : (
-        <div className="tablewrap"><table className="tbl"><thead><tr><th>College</th><th>Code</th><th>Branches</th><th>Students</th><th /></tr></thead><tbody>
+        <div className="tablewrap"><table className="tbl"><thead><tr><th>College</th><th>Code</th><th>Email domains</th><th>Branches</th><th>Students</th><th /></tr></thead><tbody>
           {data.colleges.map((c: any) => (
-            <tr key={c.id}><td><Link to={`/app/colleges/${c.id}`}><b>{c.name}</b></Link></td><td>{c.code ?? '—'}</td><td>{c.branchCount}</td><td>{c.studentCount}</td>
+            <tr key={c.id}><td><Link to={`/app/colleges/${c.id}`}><b>{c.name}</b></Link></td><td>{c.code ?? '—'}</td><td>{c.emailDomains?.length ? c.emailDomains.join(', ') : '—'}</td><td>{c.branchCount}</td><td>{c.studentCount}</td>
               <td className="actions"><Link className="link-btn" to={`/app/colleges/${c.id}`}>Open</Link><button className="link-btn" onClick={() => setDlg({ kind: 'edit', c })}>Edit</button><button className="link-btn danger" onClick={() => setDlg({ kind: 'delete', c })}>Delete</button></td></tr>
           ))}</tbody></table></div>
       )}
-      {dlg?.kind === 'new' && <NameCodeModal title="Add college" onClose={() => setDlg(null)} onSave={async (v) => { await api.post('/admin/colleges', { name: v.name, code: v.code }); done('College added'); }} />}
-      {dlg?.kind === 'edit' && <NameCodeModal title="Edit college" initial={dlg.c} onClose={() => setDlg(null)} onSave={async (v) => { await api.patch(`/admin/colleges/${dlg.c.id}`, { name: v.name, code: v.code }); done('College updated'); }} />}
+      {dlg?.kind === 'new' && <NameCodeModal title="Add college" withDomains onClose={() => setDlg(null)} onSave={async (v) => { await api.post('/admin/colleges', { name: v.name, code: v.code, emailDomains: v.domains }); done('College added'); }} />}
+      {dlg?.kind === 'edit' && <NameCodeModal title="Edit college" withDomains initial={dlg.c} onClose={() => setDlg(null)} onSave={async (v) => { await api.patch(`/admin/colleges/${dlg.c.id}`, { name: v.name, code: v.code, emailDomains: v.domains }); done('College updated'); }} />}
       {dlg?.kind === 'delete' && <Confirm danger title="Delete college?" label="Delete" onClose={() => setDlg(null)} text={<>Delete <b>{dlg.c.name}</b>? This only works when it has no branches or students.</>} onConfirm={async () => { await api.del(`/admin/colleges/${dlg.c.id}`); done('College deleted'); }} />}
     </div>
   );
@@ -192,7 +100,7 @@ function College() {
   const done = (m: string) => { setDlg(null); toast(m); reload(); };
   return (
     <div className="stack">
-      <PageHead title={data.college.name} crumbs={<><Link to="/app/colleges">Colleges</Link> / {data.college.name}</>}><button className="btn" onClick={() => setDlg({ kind: 'new' })}>Add branch</button></PageHead>
+      <PageHead title={data.college.name} crumbs={<><Link to="/app/colleges">Colleges</Link> / {data.college.name}</>}><Link className="btn outline" to={`/app/batches?college=${id}`}>Batches</Link><button className="btn" onClick={() => setDlg({ kind: 'new' })}>Add branch</button></PageHead>
       {data.branches.length === 0 ? <Notice tone="info" title="No branches yet">Add the branches (departments or courses) of this college.</Notice> : (
         <div className="tablewrap"><table className="tbl"><thead><tr><th>Branch</th><th>Code</th><th>Students</th><th /></tr></thead><tbody>
           {data.branches.map((b: any) => (
@@ -257,9 +165,9 @@ function BulkStudents({ branchId, onClose, onDone }: { branchId: string; onClose
   }
   return (
     <Modal title="Bulk add students" wide onClose={onClose}>
-      <p className="subnote">Upload a CSV with the columns <b>rollNumber</b> (required), fullName, email and phone. Valid rows are saved; the rest are listed so you can fix and upload them again.</p>
+      <p className="subnote">Upload an Excel (.xlsx) or CSV file. The first row holds the column names: <b>rollNumber</b> (required), fullName, email and phone. Valid rows are saved; the rest are listed so you can fix and upload them again.</p>
       <p style={{ margin: '10px 0 14px' }}><button className="link-btn" style={{ padding: 0 }} onClick={() => download('students-template.csv', 'rollNumber,fullName,email,phone\n21CS001,Asha Rao,asha@example.com,9876543210\n21CS002,Ben Joy,,\n')}>Download a template</button></p>
-      <input type="file" accept=".csv,text/csv" aria-label="CSV file" onChange={(e) => { setFile(e.target.files?.[0] ?? null); setRes(null); setErr(null); }} />
+      <input type="file" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" aria-label="Excel or CSV file" onChange={(e) => { setFile(e.target.files?.[0] ?? null); setRes(null); setErr(null); }} />
       {err && <Notice tone="err">{err.message}</Notice>}
       {res && <><Notice tone={res.inserted ? 'ok' : 'warn'} title={`Saved ${res.inserted} of ${res.total} rows`}>{res.failedCount ? `${res.failedCount} rows were not saved.` : 'Every row was saved.'}</Notice><FailTable failed={res.failed} keyName="rollNumber" /></>}
       <div className="foot"><button className="btn outline" onClick={onClose}>{res ? 'Close' : 'Cancel'}</button>{!res && <button className="btn" disabled={!file || busy} onClick={() => void upload()}>{busy ? 'Uploading…' : 'Upload'}</button>}</div>
@@ -313,59 +221,6 @@ function Branch() {
 }
 
 /* ============ Join codes ============ */
-const SEGMENTS = [['', 'No preset'], ['school', 'School'], ['college', 'College'], ['graduate', 'Graduate or job seeker'], ['competitive', 'Competitive exams']];
-
-function JoinCodeModal({ onClose, onDone }: { onClose: () => void; onDone: (m: string) => void }) {
-  const colleges = useLoad(() => api.get('/admin/colleges'), []);
-  const [f, setF] = useState({ label: '', code: '', programme: '', collegeId: '', branchId: '', validUntil: '', capacity: '', requiresRegistration: false, goalSegment: '', goalName: '' });
-  const [branches, setBranches] = useState<any[]>([]);
-  const [err, setErr] = useState<ApiError | null>(null);
-  const [busy, setBusy] = useState(false);
-  const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
-  useEffect(() => {
-    setBranches([]);
-    if (f.collegeId) api.get(`/admin/colleges/${f.collegeId}/branches`).then((r) => setBranches(r.branches)).catch(() => {});
-  }, [f.collegeId]);
-  async function submit(e: FormEvent) {
-    e.preventDefault(); setBusy(true); setErr(null);
-    try {
-      const r = await api.post('/admin/join-codes', {
-        label: f.label, code: f.code || undefined, programme: f.programme || undefined, collegeId: f.collegeId || undefined, branchId: f.branchId || undefined,
-        validUntil: f.validUntil || undefined, capacity: f.capacity ? Number(f.capacity) : undefined, requiresRegistration: f.requiresRegistration,
-        goalSegment: f.goalSegment || undefined, goalName: f.goalSegment && f.goalName ? f.goalName : undefined,
-      });
-      onDone(`Join code ${r.joinCode.code} created`);
-    } catch (x) { setErr(x as ApiError); setBusy(false); }
-  }
-  return (
-    <Modal title="Create join code" wide onClose={onClose}>
-      <form onSubmit={submit} noValidate>
-        <Field label="Name learners will see" hint="For example: Campus Vijayawada, PO-2027 Section B" error={err?.field('label')}><TextInput value={f.label} onChange={set('label')} autoFocus invalid={!!err?.field('label')} /></Field>
-        <div className="row2">
-          <Field label="Code (optional)" hint="Leave blank to generate one" error={err?.field('code')}><TextInput value={f.code} onChange={(e) => setF({ ...f, code: e.target.value.toUpperCase() })} /></Field>
-          <Field label="Programme (optional)"><TextInput value={f.programme} onChange={set('programme')} placeholder="PO-2027" /></Field>
-        </div>
-        <div className="row2">
-          <Field label="College (optional)"><select className="input" value={f.collegeId} onChange={(e) => setF({ ...f, collegeId: e.target.value, branchId: '' })}><option value="">None</option>{colleges.data?.colleges.map((c: any) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
-          <Field label="Branch (optional)"><select className="input" value={f.branchId} disabled={!f.collegeId} onChange={set('branchId')}><option value="">Any branch</option>{branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
-        </div>
-        <div className="row2">
-          <Field label="Valid until (optional)" error={err?.field('validUntil')}><TextInput type="date" value={f.validUntil} onChange={set('validUntil')} /></Field>
-          <Field label="Places (optional)"><TextInput type="number" min={1} inputMode="numeric" value={f.capacity} onChange={set('capacity')} /></Field>
-        </div>
-        <label className="check"><input type="checkbox" checked={f.requiresRegistration} onChange={(e) => setF({ ...f, requiresRegistration: e.target.checked })} /><span><b>Check the registration number against the college’s student list</b><br /><span className="subnote">Learners must type a roll number that is on the master list of the chosen college{f.branchId ? ' and branch' : ''}. Needs a college.</span></span></label>
-        <div className="row2">
-          <Field label="Preset goal group (optional)"><select className="input" value={f.goalSegment} onChange={set('goalSegment')}>{SEGMENTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
-          <Field label="Preset goal (optional)"><TextInput value={f.goalName} onChange={set('goalName')} disabled={!f.goalSegment} placeholder="Bank PO and Clerk" /></Field>
-        </div>
-        {err && !err.errors.length && <Notice tone="err">{err.message}</Notice>}
-        {err?.field('collegeId') && <Notice tone="err">{err.field('collegeId')}</Notice>}
-        <div className="foot"><button type="button" className="btn outline" onClick={onClose}>Cancel</button><button className="btn" disabled={busy || !f.label.trim() || (f.requiresRegistration && !f.collegeId)}>{busy ? 'Creating…' : 'Create'}</button></div>
-      </form>
-    </Modal>
-  );
-}
-
 function JoinCodes() {
   const { data, error, loading, reload } = useLoad(async () => {
     const [j, c] = await Promise.all([api.get('/admin/join-codes'), api.get('/admin/colleges')]);
@@ -398,7 +253,6 @@ function JoinCodes() {
 }
 
 /* ============ People (staff + learners) ============ */
-const roleLabel = (r: string) => r.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
 
 function TempPassword({ value }: { value: string }) {
   const toast = useToast();
@@ -454,9 +308,9 @@ function BulkStaff({ onClose, onDone }: { onClose: () => void; onDone: () => voi
   const temps = (res?.created ?? []).filter((c: any) => c.temporaryPassword);
   return (
     <Modal title="Bulk add staff" wide onClose={onClose}>
-      <p className="subnote">Upload a CSV with <b>role, fullName, email</b> and optionally phone and password. Roles: content_author, content_reviewer, programme_coordinator, trainer.</p>
+      <p className="subnote">Upload an Excel (.xlsx) or CSV file with the columns <b>role, fullName, email</b> and optionally phone and password. Roles: content_author, content_reviewer, programme_coordinator, trainer.</p>
       <p style={{ margin: '10px 0 14px' }}><button className="link-btn" style={{ padding: 0 }} onClick={() => download('staff-template.csv', 'role,fullName,email,phone,password\ntrainer,Tina Trainer,tina@example.com,9000000000,\ncontent_author,Al Author,al@example.com,,\n')}>Download a template</button></p>
-      <input type="file" accept=".csv,text/csv" aria-label="CSV file" onChange={(e) => { setFile(e.target.files?.[0] ?? null); setRes(null); setErr(null); }} />
+      <input type="file" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" aria-label="Excel or CSV file" onChange={(e) => { setFile(e.target.files?.[0] ?? null); setRes(null); setErr(null); }} />
       {err && <Notice tone="err">{err.message}</Notice>}
       {res && (
         <>
@@ -500,13 +354,13 @@ function People() {
         <>
           <div className="tablewrap"><table className="tbl" style={{ minWidth: 760 }}><thead><tr><th>Name</th><th>Role</th><th>Contact</th><th>Status</th><th>Last sign-in</th><th /></tr></thead><tbody>
             {list.data.users.map((u: any) => {
-              const isStaff = !['student', 'learner', 'admin'].includes(u.role);
+              const isStaff = !['student', 'admin'].includes(u.role);
               return (
                 <tr key={u.id}><td><b>{u.fullName}</b>{u.student && <div className="sub">{u.student.rollNumber} · {u.student.collegeName}</div>}</td><td><span className="badge role">{roleLabel(u.role)}</span></td>
                   <td>{u.email ?? u.mobile ?? '—'}</td><td><span className={`badge ${u.status === 'active' ? 'on' : 'off'}`}>{u.status === 'active' ? 'Active' : 'Disabled'}</span></td><td>{when(u.lastLoginAt)}</td>
                   <td className="actions">{u.role !== 'admin' && (<>
                     {isStaff && <button className="link-btn" onClick={() => setDlg({ kind: 'edit', u })}>Edit</button>}
-                    {u.email && u.role !== 'learner' && <button className="link-btn" onClick={() => setDlg({ kind: 'reset', u })}>Reset password</button>}
+                    {u.email && <button className="link-btn" onClick={() => setDlg({ kind: 'reset', u })}>Reset password</button>}
                     <button className="link-btn" onClick={() => setDlg({ kind: 'toggle', u })}>{u.status === 'active' ? 'Disable' : 'Enable'}</button>
                     <button className="link-btn danger" onClick={() => setDlg({ kind: 'delete', u })}>Delete</button></>)}
                     {u.id === me?.id && <span className="sub">You</span>}</td></tr>
@@ -547,20 +401,20 @@ function Enquiries() {
   );
 }
 
-export function AdminApp() {
+export function AdminRoutes() {
   return (
-    <AdminShell>
-      <Routes>
-        <Route index element={<Overview />} />
-        <Route path="colleges" element={<Colleges />} />
-        <Route path="colleges/:id" element={<College />} />
-        <Route path="branches/:id" element={<Branch />} />
-        <Route path="join-codes" element={<JoinCodes />} />
-        <Route path="people" element={<People />} />
-        <Route path="enquiries" element={<Enquiries />} />
-        <Route path="profile" element={<div className="stack"><PageHead title="Profile" /><ProfileView /></div>} />
-        <Route path="*" element={<Navigate to="/app" replace />} />
-      </Routes>
-    </AdminShell>
+    <Routes>
+      <Route index element={<Overview />} />
+      <Route path="colleges" element={<Colleges />} />
+      <Route path="colleges/:id" element={<College />} />
+      <Route path="branches/:id" element={<Branch />} />
+      <Route path="batches" element={<BatchesPage />} />
+      <Route path="batches/:id" element={<BatchPage />} />
+      <Route path="join-codes" element={<JoinCodes />} />
+      <Route path="people" element={<People />} />
+      <Route path="enquiries" element={<Enquiries />} />
+      <Route path="audit" element={<AuditPage />} />
+      <Route path="*" element={<Navigate to="/app" replace />} />
+    </Routes>
   );
 }

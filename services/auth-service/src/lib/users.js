@@ -24,14 +24,13 @@ function userDto(r) {
     status: r.status,
     mustChangePassword: r.must_change_password,
     mobile: r.mobile,
+    hasPassword: !!r.password_hash,
     consentStatus: r.consent_status,
     createdAt: r.created_at,
     lastLoginAt: r.last_login_at,
-    ...(r.role === 'learner'
-      ? { learner: { dob: r.dob, segment: r.segment, goal: r.goal, examDate: r.exam_date, hoursPerWeek: r.hours_per_week } }
-      : {}),
     ...(r.role === 'student'
       ? {
+          learner: { dob: r.dob, segment: r.segment, goal: r.goal, examDate: r.exam_date, hoursPerWeek: r.hours_per_week },
           student: {
             masterStudentId: r.master_student_id,
             rollNumber: r.roll_number,
@@ -53,7 +52,7 @@ async function findUser(db, id) {
 // userDto + the places (join codes) a learner belongs to.
 async function fullUserDto(db, row) {
   const dto = userDto(row);
-  if (row.role === 'learner' || row.role === 'student') {
+  if (row.role === 'student') {
     const { rows } = await db.query(
       `SELECT j.label, j.programme, to_char(j.valid_until, 'YYYY-MM-DD') AS "validUntil" FROM memberships m
        JOIN join_codes j ON j.id = m.join_code_id WHERE m.user_id = $1 ORDER BY m.joined_at`, [row.id]);
