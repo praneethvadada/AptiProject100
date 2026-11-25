@@ -179,6 +179,10 @@ router.post('/auth/otp', h(async (req, res) => {
   const channel = b.channel === 'email' ? 'email' : 'mobile';
   const target = channel === 'email' ? normaliseEmail(b.destination) : normaliseMobile(b.destination);
   if (!target) throw bad('destination', channel === 'email' ? 'Enter a valid email address, like name@example.com.' : 'Enter a 10-digit mobile number.');
+  if (channel === 'email') {                                   // students sign in with a college email
+    const ok = await must('auth', '/internal/v1/email-allowed', { method: 'POST', body: { email: target } });
+    if (!ok.allowed) throw bad('destination', 'Please use your college email address. If yours is not accepted, ask your administrator to add your college’s email domain.');
+  }
   const r = await call('auth', '/otp/send', { method: 'POST', body: { channel, target } });
   if (!r.ok) throw otpError(r, channel);
   if (DEV && r.json.devOtp) { lastOtp.set(target, r.json.devOtp); console.log(`[v1] sign-in code for ${target}: ${r.json.devOtp}`); }

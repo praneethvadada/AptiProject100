@@ -22,14 +22,14 @@ router.get('/admin/roles', asyncHandler(async (_req, res) => {
 
 // ======================= Colleges =======================
 const COLLEGE_SELECT = `
-  SELECT c.id, c.name, c.code, c.created_at AS "createdAt", c.updated_at AS "updatedAt",
+  SELECT c.id, c.name, c.code, c.email_domains AS "emailDomains", c.created_at AS "createdAt", c.updated_at AS "updatedAt",
          (SELECT count(*)::int FROM branches b WHERE b.college_id = c.id) AS "branchCount",
          (SELECT count(*)::int FROM master_students m WHERE m.college_id = c.id) AS "studentCount"
   FROM colleges c`;
 
 router.post('/admin/colleges', asyncHandler(async (req, res) => {
   const b = schemas.college.parse(req.body);
-  const { rows } = await query('INSERT INTO colleges (name, code) VALUES ($1, $2) RETURNING id', [b.name, b.code || null]);
+  const { rows } = await query('INSERT INTO colleges (name, code, email_domains) VALUES ($1, $2, $3) RETURNING id', [b.name, b.code || null, b.emailDomains ?? []]);
   res.status(201).json({ college: (await query(`${COLLEGE_SELECT} WHERE c.id = $1`, [rows[0].id])).rows[0] });
 }));
 
@@ -45,7 +45,7 @@ router.get('/admin/colleges/:id', asyncHandler(async (req, res) => {
 
 router.patch('/admin/colleges/:id', asyncHandler(async (req, res) => {
   const b = schemas.collegePatch.parse(req.body);
-  const { sets, vals } = buildPatch(b, { name: 'name', code: 'code' });
+  const { sets, vals } = buildPatch(b, { name: 'name', code: 'code', emailDomains: 'email_domains' });
   if (!sets.length) throw new ApiError(400, 'NO_CHANGES', 'Nothing to update');
   vals.push(req.params.id);
   const r = await query(`UPDATE colleges SET ${sets.join(', ')}, updated_at = now() WHERE id = $${vals.length} RETURNING id`, vals);
@@ -129,7 +129,7 @@ router.post('/admin/branches/:branchId/students', asyncHandler(async (req, res) 
 router.post('/admin/branches/:branchId/students/bulk', upload.single('file'), asyncHandler(async (req, res) => {
   const branch = (await query('SELECT id, college_id FROM branches WHERE id = $1', [req.params.branchId])).rows[0];
   if (!branch) throw notFound('Branch');
-  const rows = readBulkRows(req, 'students', MAX_STUDENT_ROWS);
+  const rows = await readBulkRows(req, 'students', MAX_STUDENT_ROWS);
 
   const failed = [];
   const valid = [];
@@ -233,7 +233,7 @@ router.post('/admin/users', asyncHandler(async (req, res) => {
 
 // Bulk add staff: CSV (multipart "file") or JSON { "users": [...] }.  Columns: role, fullName, email, phone, password
 router.post('/admin/users/bulk', upload.single('file'), asyncHandler(async (req, res) => {
-  const rows = readBulkRows(req, 'users', MAX_STAFF_ROWS);
+  const rows = await readBulkRows(req, 'users', MAX_STAFF_ROWS);
   const created = [];
   const failed = [];
   for (const [i, raw] of rows.entries()) {

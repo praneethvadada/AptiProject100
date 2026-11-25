@@ -48,6 +48,19 @@ router.post('/internal/v1/otp/check', h(async (req, res) => {
   res.json({ ok: true });
 }));
 
+// May this email receive a sign-in code? Yes if it is on a college's email domain, or it already belongs to an account
+// or to a student on a college's roll list. STUDENT_EMAIL_MODE=any switches the rule off.
+router.post('/internal/v1/email-allowed', h(async (req, res) => {
+  const email = String(req.body.email || '').toLowerCase();
+  if ((process.env.STUDENT_EMAIL_MODE || 'college') === 'any') return res.json({ allowed: true });
+  const domain = email.split('@')[1] || '';
+  const hit = await query(
+    `SELECT 1 WHERE EXISTS (SELECT 1 FROM colleges WHERE $1 = ANY(email_domains))
+        OR EXISTS (SELECT 1 FROM users WHERE email = $2)
+        OR EXISTS (SELECT 1 FROM master_students WHERE lower(email) = $2)`, [domain, email]);
+  res.json({ allowed: hit.rowCount > 0 });
+}));
+
 // Finds the learner for a verified mobile/email, creating the account the first time. Returns tokens.
 router.post('/internal/v1/signin', h(async (req, res) => {
   const { channel, target } = req.body;
@@ -56,10 +69,10 @@ router.post('/internal/v1/signin', h(async (req, res) => {
     let u = (await db.query(`SELECT id, role, status, onboarded_at FROM users WHERE ${col} = $1`, [target])).rows[0];
     let isNew = false;
     if (!u) {
-      u = (await db.query(`INSERT INTO users (role, ${col}) VALUES ('learner', $1) RETURNING id, role, status, onboarded_at`, [target])).rows[0];
+      u = (await db.query(`INSERT INTO users (role, ${col}) VALUES ('student', $1) RETURNING id, role, status, onboarded_at`, [target])).rows[0];
       isNew = true;
     }
-    if (u.role !== 'learner' && u.role !== 'student') throw new V1Error(403, 'forbidden', 'This is a staff account. Staff sign in with an email and password.');
+    if (u.role !== 'student') throw new V1Error(403, 'forbidden', 'This is a staff account. Staff sign in with an email and password.');
     if (u.status !== 'active') throw new V1Error(403, 'account_deactivated', 'This account has been deactivated. Contact your institution or NEBRIQO support.');
     await db.query('UPDATE users SET last_login_at = now() WHERE id = $1', [u.id]);
     return { isNew, onboarded: !!u.onboarded_at, id: u.id, tokens: await issueTokens(db, u) };
@@ -169,6 +182,13 @@ async function takePlace(db, userId, raw, registrationNumber) {
   const masterId = view.needsRegistrationNumber ? await checkEligible(db, jc, userId, registrationNumber) : null;
   await db.query('INSERT INTO memberships (user_id, join_code_id, registration_number) VALUES ($1,$2,$3)', [userId, jc.id, registrationNumber ? String(registrationNumber).trim().toUpperCase() : null]);
   if (masterId) await db.query('UPDATE users SET master_student_id = $2, updated_at = now() WHERE id = $1', [userId, masterId]);
+  // The student's batch: from the join code, or from the roll list the admin organised into batches.
+  if (jc.batch_id) {
+    await db.query('UPDATE users SET batch_id = $2 WHERE id = $1', [userId, jc.batch_id]);
+    if (masterId) await db.query('UPDATE master_students SET batch_id = $2 WHERE id = $1 AND batch_id IS NULL', [masterId, jc.batch_id]);
+  } else if (masterId) {
+    await db.query('UPDATE users SET batch_id = (SELECT batch_id FROM master_students WHERE id = $2) WHERE id = $1 AND batch_id IS NULL', [userId, masterId]);
+  }
   return { ...view, goalId: view.goal?.id, hoursPerWeek: view.goal?.hoursPerWeek };
 }
 
@@ -192,8 +212,10 @@ router.post('/internal/v1/join', h(async (req, res) => {
 const CATEGORIES = ['school', 'college', 'graduate', 'competitive'];
 const realDate = (s) => { const d = new Date(`${s}T00:00:00Z`); return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s ? d : null; };
 
+const ALLOW_SELF_SIGNUP = process.env.ALLOW_SELF_SIGNUP === 'true';
 router.post('/internal/v1/onboarding', h(async (req, res) => {
   const { userId, ...b } = req.body;
+  if (!b.joinCode && !ALLOW_SELF_SIGNUP) throw field('joinCode', 'NEBRIQO is open to college students for now. Ask your college for a join code.');
   const out = await tx(async (db) => {
     const cur = (await db.query('SELECT onboarded_at, consent_status FROM users WHERE id = $1 FOR UPDATE', [userId])).rows[0];
     if (cur.onboarded_at) return { next: 'home', joined: null }; // back button or a second tab changes nothing

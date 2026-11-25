@@ -11,7 +11,7 @@ router.use('/admin/enquiries', requireAdmin);
 const SELECT = `
   SELECT j.id, j.code, j.label, j.programme, j.college_id AS "collegeId", j.branch_id AS "branchId",
          to_char(j.valid_until, 'YYYY-MM-DD') AS "validUntil", j.capacity,
-         j.requires_registration AS "requiresRegistration", j.goal_segment AS "goalSegment", j.goal_name AS "goalName",
+         j.requires_registration AS "requiresRegistration", j.batch_id AS "batchId", j.goal_segment AS "goalSegment", j.goal_name AS "goalName",
          j.active, j.created_at AS "createdAt",
          (SELECT count(*)::int FROM memberships m WHERE m.join_code_id = j.id) AS "used"
   FROM join_codes j`;
@@ -21,6 +21,12 @@ const generateCode = () => `NEB-${Array.from({ length: 3 }, () => LETTERS[crypto
 
 router.post('/admin/join-codes', asyncHandler(async (req, res) => {
   const b = schemas.joinCodeAdmin.parse(req.body);
+  if (b.batchId) {                                          // a batch fixes the college
+    const bt = (await query('SELECT college_id FROM batches WHERE id = $1', [b.batchId])).rows[0];
+    if (!bt) throw new ApiError(404, 'BATCH_NOT_FOUND', 'Batch not found');
+    if (b.collegeId && b.collegeId !== bt.college_id) throw new ApiError(400, 'BATCH_COLLEGE_MISMATCH', 'The batch belongs to a different college');
+    b.collegeId = bt.college_id;
+  }
   if (b.requiresRegistration && !b.collegeId) {
     throw new ApiError(400, 'COLLEGE_REQUIRED', 'A code that checks the roll list must be linked to a college', [{ field: 'collegeId', code: 'COLLEGE_REQUIRED', message: 'Choose a college' }]);
   }
@@ -32,9 +38,9 @@ router.post('/admin/join-codes', asyncHandler(async (req, res) => {
     const code = b.code || generateCode();
     try {
       const { rows } = await query(
-        `INSERT INTO join_codes (code, label, programme, college_id, branch_id, valid_until, capacity, requires_registration, goal_segment, goal_name, active)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
-        [code, b.label, b.programme || null, b.collegeId || null, b.branchId || null, b.validUntil || null, b.capacity || null, b.requiresRegistration, b.goalSegment || null, b.goalName || null, b.active]);
+        `INSERT INTO join_codes (code, label, programme, college_id, branch_id, valid_until, capacity, requires_registration, goal_segment, goal_name, active, batch_id)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id`,
+        [code, b.label, b.programme || null, b.collegeId || null, b.branchId || null, b.validUntil || null, b.capacity || null, b.requiresRegistration, b.goalSegment || null, b.goalName || null, b.active, b.batchId || null]);
       return res.status(201).json({ joinCode: (await query(`${SELECT} WHERE j.id = $1`, [rows[0].id])).rows[0] });
     } catch (e) {
       if (e.constraint === 'join_codes_code_uniq' && !b.code && attempt < 5) continue; // generated code collided: try another

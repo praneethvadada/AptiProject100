@@ -29,6 +29,7 @@ const publicRoutes = [
 // Role-based rules (checked after authentication). First match wins.
 const roleRules = [
   { pattern: /^\/auth\/admin(\/|$)/, roles: ['admin'] },
+  { pattern: /^\/auth\/trainer(\/|$)/, roles: ['trainer', 'admin'] },
   { pattern: /^\/author-editing(\/|$)/, roles: ['content_author', 'admin'] },
 ];
 

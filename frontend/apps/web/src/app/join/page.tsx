@@ -14,6 +14,9 @@ const CHOICES: { path: 'own' | 'code' | 'institution'; icon: IconName; title: st
   { path: 'institution', icon: 'shield', title: 'For my institution', text: 'You want NEBRIQO for the learners at your school, college or centre.', href: '/institutions' },
 ];
 
+const SELF_SIGNUP = process.env.NEXT_PUBLIC_FEATURE_SELF_SIGNUP === 'true';
+const VISIBLE = CHOICES.filter((c) => SELF_SIGNUP || c.path !== 'own');   // no public sign-up in release 1
+
 function J1() {
   const sp = useSearchParams();
   useEffect(() => {
@@ -29,7 +32,7 @@ function J1() {
         <p className="m-0 text-[15px] text-slate">One account works for all of these. You can add more later.</p>
       </div>
       <ul className="m-0 flex list-none flex-col gap-3 p-0">
-        {CHOICES.map((c) => (
+        {VISIBLE.map((c) => (
           <li key={c.path}>
             <Link href={c.href} onClick={() => c.path !== 'institution' && writeJoin({ path: c.path })}
               className={`card flex min-h-[88px] items-center gap-4 p-4 no-underline hover:border-violet ${preferred === c.path ? 'border-violet ring-1 ring-violet' : ''}`}>

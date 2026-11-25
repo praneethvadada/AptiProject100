@@ -26,7 +26,8 @@ const P: Record<string, ReactNode> = {
   chart: <path d="M4 20h16M7 20v-7M12 20V6M17 20v-10" />,
   bolt: <path d="M13 3 5 13.5h6L10 21l8-10.5h-6L13 3Z" />,
 };
-export function Icon({ name, size = 24, className }: { name: keyof typeof P; size?: number; className?: string }) {
+export type IconName = keyof typeof P;
+export function Icon({ name, size = 24, className }: { name: IconName; size?: number; className?: string }) {
   return (
     <svg className={className} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       {P[name]}

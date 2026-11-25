@@ -6,6 +6,9 @@ COPY pnpm-lock.yaml pnpm-workspace.yaml package.json tsconfig.base.json ./
 COPY packages/shared packages/shared
 COPY apps/web apps/web
 ENV NEXT_TELEMETRY_DISABLED=1
+# Release 1 has no public sign-up. Set to true to show "On my own" again.
+ARG NEXT_PUBLIC_FEATURE_SELF_SIGNUP=false
+ENV NEXT_PUBLIC_FEATURE_SELF_SIGNUP=$NEXT_PUBLIC_FEATURE_SELF_SIGNUP
 RUN pnpm install --no-frozen-lockfile --filter @nebriqo/web... && pnpm --filter @nebriqo/shared build && pnpm --filter @nebriqo/web build
 
 FROM node:22-slim

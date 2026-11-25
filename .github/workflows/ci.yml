@@ -1,0 +1,63 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  services:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [auth-service, content-service, author-editing-service, quizpractice-service, assessment-service, live-classroom-service, analyticsprogress-service]
+    defaults: { run: { working-directory: services/${{ matrix.service }} } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: "services/${{ matrix.service }}/package-lock.json" }
+      - run: npm ci
+      - name: Syntax check every source and migration file
+        run: find src migrations -name '*.js' -print0 | xargs -0 -n1 node --check
+      - name: Tests (if the service has any)
+        run: npm test --if-present
+
+  gateway:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: gateway } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: gateway/package-lock.json }
+      - run: npm ci
+      - run: find src -name '*.js' -print0 | xargs -0 -n1 node --check
+
+  staff-console:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: web } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: web/package-lock.json }
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npx vite build
+
+  student-app:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: frontend } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with: { version: 10 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm, cache-dependency-path: frontend/pnpm-lock.yaml }
+      - run: pnpm install --no-frozen-lockfile --filter @nebriqo/web...
+      - run: pnpm --filter @nebriqo/shared build
+      - run: pnpm --filter @nebriqo/web typecheck
+
+  compose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cp .env.example .env && docker compose config -q

@@ -50,7 +50,7 @@ export function ProfileView() {
     ...(s ? ([['College', s.collegeName], ['Branch', s.branchName], ['Roll number', s.rollNumber]] as [string, string][]) : []),
     ['Email', user.email], ['Mobile', (user as any).phone ?? user.mobile],
   ];
-  const hasPassword = user.role !== 'learner';
+  const hasPassword = user.hasPassword !== false;
   return (
     <div className="stack profile-grid">
       <section className="cardx">

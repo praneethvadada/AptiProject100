@@ -1,0 +1,32 @@
+# Who must review changes (see Tasks.md, section 1).
+# TODO: replace @praneeth and @raghuveer with your real GitHub usernames.
+
+# Track A: platform, people, admin, content
+/services/auth-service/                 @praneeth
+/services/content-service/              @praneeth
+/services/author-editing-service/       @praneeth
+/gateway/src/middleware/                @praneeth
+/gateway/src/config.js                  @praneeth
+/web/src/shell/                         @praneeth
+/web/src/modules/admin/                 @praneeth
+/web/src/modules/content/               @praneeth
+/web/src/modules/coordinator/           @praneeth
+/compose/platform.yml                   @praneeth
+/docker-compose.yml                     @praneeth
+/.github/                               @praneeth
+/.env.example                           @praneeth
+
+# Track B: learning engine, student app, assessments, live
+/services/quizpractice-service/         @raghuveer
+/services/analyticsprogress-service/    @raghuveer
+/services/assessment-service/           @raghuveer
+/services/live-classroom-service/       @raghuveer
+/gateway/src/v1/                        @raghuveer
+/frontend/                              @raghuveer
+/web/src/modules/trainer/               @raghuveer
+/compose/learning.yml                   @raghuveer
+
+# Shared: both review
+/services/_shared/                      @praneeth @raghuveer
+/docs/contracts/                        @praneeth @raghuveer
+/compose/apps.yml                       @praneeth @raghuveer

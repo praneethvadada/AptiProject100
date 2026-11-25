@@ -9,6 +9,7 @@ export type User = {
   memberships?: Membership[];
   phone?: string | null;
   mustChangePassword?: boolean;
+  hasPassword?: boolean;
   student?: { rollNumber: string; collegeId: string; collegeName: string; branchId: string; branchName: string };
 };
 

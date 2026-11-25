@@ -25,6 +25,9 @@ const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use a valid date').refi
 const otpCode = z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit code');
 const segment = z.enum(['school', 'college', 'graduate', 'competitive']);
 
+// Email domains a college uses, e.g. "campus.edu" (a leading @ is fine). Stored lowercase, without duplicates.
+const domains = z.array(z.string().trim().toLowerCase().transform((d) => d.replace(/^@/, '')).pipe(z.string().regex(/^[a-z0-9-]+(\.[a-z0-9-]+)+$/, 'Enter a domain like campus.edu'))).max(10).transform((a) => [...new Set(a)]);
+
 const page = {
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(20),
@@ -59,7 +62,22 @@ module.exports = {
     name, organisation: z.string().trim().min(2).max(200), mobile,
     learners: optional(z.string().trim().max(100)), message: optional(z.string().trim().max(2000)),
   }),
+  batch: z.object({
+    name, code: optional(z.string().trim().max(30)),
+    programmeWeeks: z.coerce.number().int().refine((n) => [6, 8, 12, 16].includes(n), 'Choose 6, 8, 12 or 16 weeks').default(12),
+    hoursPerWeek: z.coerce.number().min(1).max(40).default(6),
+    startsOn: optional(isoDate), endsOn: optional(isoDate), active: z.boolean().default(true),
+  }),
+  batchPatch: z.object({
+    name: name.optional(), code: clearable(z.string().trim().max(30)),
+    programmeWeeks: z.coerce.number().int().refine((n) => [6, 8, 12, 16].includes(n), 'Choose 6, 8, 12 or 16 weeks').optional(),
+    hoursPerWeek: z.coerce.number().min(1).max(40).optional(),
+    startsOn: clearable(isoDate), endsOn: clearable(isoDate), active: z.boolean().optional(),
+  }),
+  batchTrainer: z.object({ userId: z.string().uuid() }),
+  batchStudents: z.object({ studentIds: z.array(z.string().uuid()).min(1).max(500) }),
   joinCodeAdmin: z.object({
+    batchId: optional(z.string().uuid()),
     code: optional(z.string().trim().min(3).max(40).transform((v) => v.toUpperCase())),
     label: name, programme: optional(z.string().trim().max(200)),
     collegeId: optional(z.string().uuid()), branchId: optional(z.string().uuid()),
@@ -99,8 +117,8 @@ module.exports = {
   refresh: z.object({ refreshToken: z.string().min(10) }),
   changePassword: z.object({ currentPassword: z.string().min(1), newPassword: password }),
 
-  college: z.object({ name: name, code: optional(z.string().trim().max(30)) }),
-  collegePatch: z.object({ name: name.optional(), code: clearable(z.string().trim().max(30)) }),
+  college: z.object({ name: name, code: optional(z.string().trim().max(30)), emailDomains: domains.optional() }),
+  collegePatch: z.object({ name: name.optional(), code: clearable(z.string().trim().max(30)), emailDomains: domains.optional() }),
   branch: z.object({ name: name, code: optional(z.string().trim().max(30)) }),
   branchPatch: z.object({ name: name.optional(), code: clearable(z.string().trim().max(30)) }),
 

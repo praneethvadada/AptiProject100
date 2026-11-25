@@ -1,0 +1,102 @@
+# TRACK A (Praneeth): platform services. auth (people, roles, colleges, batches), content (roadmap, topics, lessons),
+# author-editing (content studio). Merged with the other files through COMPOSE_FILE in .env.
+
+volumes:
+  auth-pgdata:
+  content-pgdata:
+  author_editing-pgdata:
+
+services:
+  auth-service:
+    build: ./services/auth-service
+    expose: ["4001"]
+    environment:
+      PORT: 4001
+      DB_HOST: auth-service-db
+      DB_PORT: 5432
+      DB_USER: ${DB_USER:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:-postgres}
+      DB_NAME: auth_db
+      ALLOW_SELF_SIGNUP: ${ALLOW_SELF_SIGNUP:-false}
+      STUDENT_EMAIL_MODE: ${STUDENT_EMAIL_MODE:-college}
+      INTERNAL_KEY: ${INTERNAL_KEY:-dev-internal-key}
+      JWT_SECRET: ${JWT_SECRET:-dev-only-change-me}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      ADMIN_NAME: ${ADMIN_NAME:-Administrator}
+      OTP_DEV_MODE: ${OTP_DEV_MODE:-true}
+      PUBLIC_WEB_URL: ${PUBLIC_WEB_URL:-http://localhost:13001}
+    networks: [private]
+    depends_on:
+      auth-service-db: {condition: service_healthy}
+
+  auth-service-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ${DB_USER:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
+      POSTGRES_DB: auth_db
+    volumes: ["auth-pgdata:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d auth_db"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks: [private]
+
+  content-service:
+    build: ./services/content-service
+    expose: ["4002"]
+    environment:
+      PORT: 4002
+      DB_HOST: content-service-db
+      DB_PORT: 5432
+      DB_USER: ${DB_USER:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:-postgres}
+      DB_NAME: content_db
+      INTERNAL_KEY: ${INTERNAL_KEY:-dev-internal-key}
+    networks: [private]
+    depends_on:
+      content-service-db: {condition: service_healthy}
+
+  content-service-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ${DB_USER:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
+      POSTGRES_DB: content_db
+    volumes: ["content-pgdata:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d content_db"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks: [private]
+
+  author-editing-service:
+    build: ./services/author-editing-service
+    expose: ["4003"]
+    environment:
+      PORT: 4003
+      DB_HOST: author-editing-service-db
+      DB_PORT: 5432
+      DB_USER: ${DB_USER:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:-postgres}
+      DB_NAME: author_editing_db
+    networks: [private]
+    depends_on:
+      author-editing-service-db: {condition: service_healthy}
+
+  author-editing-service-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ${DB_USER:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
+      POSTGRES_DB: author_editing_db
+    volumes: ["author_editing-pgdata:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d author_editing_db"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks: [private]

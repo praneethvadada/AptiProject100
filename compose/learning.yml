@@ -1,0 +1,125 @@
+# TRACK B (Raghuveer): learning services. quizpractice, analyticsprogress, assessment, live-classroom.
+
+volumes:
+  quizpractice-pgdata:
+  assessment-pgdata:
+  live_classroom-pgdata:
+  analyticsprogress-pgdata:
+
+services:
+  quizpractice-service:
+    build: ./services/quizpractice-service
+    expose: ["4004"]
+    environment:
+      PORT: 4004
+      DB_HOST: quizpractice-service-db
+      DB_PORT: 5432
+      DB_USER: ${DB_USER:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:-postgres}
+      DB_NAME: quizpractice_db
+      INTERNAL_KEY: ${INTERNAL_KEY:-dev-internal-key}
+      CONTENT_URL: http://content-service:4002
+      ANALYTICS_URL: http://analyticsprogress-service:4007
+    networks: [private]
+    depends_on:
+      quizpractice-service-db: {condition: service_healthy}
+
+  quizpractice-service-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ${DB_USER:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
+      POSTGRES_DB: quizpractice_db
+    volumes: ["quizpractice-pgdata:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d quizpractice_db"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks: [private]
+
+  assessment-service:
+    build: ./services/assessment-service
+    expose: ["4005"]
+    environment:
+      PORT: 4005
+      DB_HOST: assessment-service-db
+      DB_PORT: 5432
+      DB_USER: ${DB_USER:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:-postgres}
+      DB_NAME: assessment_db
+    networks: [private]
+    depends_on:
+      assessment-service-db: {condition: service_healthy}
+
+  assessment-service-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ${DB_USER:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
+      POSTGRES_DB: assessment_db
+    volumes: ["assessment-pgdata:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d assessment_db"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks: [private]
+
+  live-classroom-service:
+    build: ./services/live-classroom-service
+    expose: ["4006"]
+    environment:
+      PORT: 4006
+      DB_HOST: live-classroom-service-db
+      DB_PORT: 5432
+      DB_USER: ${DB_USER:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:-postgres}
+      DB_NAME: live_classroom_db
+    networks: [private]
+    depends_on:
+      live-classroom-service-db: {condition: service_healthy}
+
+  live-classroom-service-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ${DB_USER:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
+      POSTGRES_DB: live_classroom_db
+    volumes: ["live_classroom-pgdata:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d live_classroom_db"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks: [private]
+
+  analyticsprogress-service:
+    build: ./services/analyticsprogress-service
+    expose: ["4007"]
+    environment:
+      PORT: 4007
+      DB_HOST: analyticsprogress-service-db
+      DB_PORT: 5432
+      DB_USER: ${DB_USER:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:-postgres}
+      DB_NAME: analyticsprogress_db
+      INTERNAL_KEY: ${INTERNAL_KEY:-dev-internal-key}
+      CONTENT_URL: http://content-service:4002
+    networks: [private]
+    depends_on:
+      analyticsprogress-service-db: {condition: service_healthy}
+
+  analyticsprogress-service-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ${DB_USER:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
+      POSTGRES_DB: analyticsprogress_db
+    volumes: ["analyticsprogress-pgdata:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d analyticsprogress_db"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks: [private]

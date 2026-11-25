@@ -17,6 +17,7 @@ const CONSTRAINTS = {
   branches_college_name_uniq: ['BRANCH_EXISTS', 'This college already has a branch with this name', 'name'],
   master_students_college_roll_uniq: ['ROLL_EXISTS', 'This roll number already exists in this college', 'rollNumber'],
   users_email_uniq: ['EMAIL_TAKEN', 'This email is already in use', 'email'],
+  batches_college_name_uniq: ['BATCH_EXISTS', 'This college already has a batch with this name', 'name'],
   users_mobile_uniq: ['MOBILE_TAKEN', 'This mobile number already has an account', 'mobile'],
   join_codes_code_uniq: ['JOIN_CODE_EXISTS', 'This join code already exists', 'code'],
   memberships_user_code_uniq: ['ALREADY_IN_BATCH', 'You are already in this batch', 'joinCode'],
