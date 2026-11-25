@@ -8,7 +8,8 @@
     "dev": "node --watch src/index.js",
     "migrate:up": "node src/migrate.js up",
     "migrate:down": "node src/migrate.js down",
-    "migrate:create": "node-pg-migrate create --migrations-dir migrations --migration-file-language js"
+    "migrate:create": "node-pg-migrate create --migrations-dir migrations --migration-file-language js",
+    "test": "node --test test/"
   },
   "dependencies": {
     "express": "^4.21.2",
