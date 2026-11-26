@@ -48,6 +48,8 @@ services:
       DB_USER: ${DB_USER:-postgres}
       DB_PASSWORD: ${DB_PASSWORD:-postgres}
       DB_NAME: assessment_db
+      INTERNAL_KEY: ${INTERNAL_KEY:-dev-internal-key}
+      CONTENT_URL: http://content-service:4002
     networks: [private]
     depends_on:
       assessment-service-db: {condition: service_healthy}
@@ -106,6 +108,8 @@ services:
       DB_NAME: analyticsprogress_db
       INTERNAL_KEY: ${INTERNAL_KEY:-dev-internal-key}
       CONTENT_URL: http://content-service:4002
+      AUTH_URL: http://auth-service:4001
+      ASSESSMENT_URL: http://assessment-service:4005
     networks: [private]
     depends_on:
       analyticsprogress-service-db: {condition: service_healthy}

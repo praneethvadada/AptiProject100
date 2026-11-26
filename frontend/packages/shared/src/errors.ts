@@ -33,6 +33,30 @@ export const ERROR_CODES = [
   'consent_withdrawn',
   'google_not_configured',
   'idempotency_conflict',
+  // practice (R-11)
+  'topic_not_found',
+  'topic_locked',
+  'no_questions',
+  'session_not_found',
+  'session_completed',
+  'already_answered',
+  'not_in_session',
+  'not_an_option',
+  'nothing_answered',
+  'not_finished',
+  'progress_unavailable',
+  // review, mistake book and remedial lessons (R-12, R-13)
+  'nothing_due',
+  'remedial_not_found',
+  // baseline test (R-06)
+  'test_not_started',
+  'test_not_ready',
+  'other_device',
+  'part_not_ready',
+  'part_not_found',
+  // placement and plan (R-07)
+  'baseline_not_finished',
+  'upstream_unavailable',
   'internal_error',
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];

@@ -8,6 +8,8 @@ services:
       - "${WEB_PORT:-13000}:3000"
     environment:
       API_URL: http://api-gateway:8080
+      PROXY_KEY: ${PROXY_KEY:-dev-proxy-key}   # lets the gateway trust the visitor address this server passes on
+      TRUSTED_HOPS: ${TRUSTED_HOPS:-0}         # load balancers in front of this app (0 = none: the connection's own address is used)
     networks: [public]
     depends_on:
       - api-gateway
@@ -17,6 +19,8 @@ services:
     build: ./web
     ports:
       - "${WEB_ADMIN_PORT:-13001}:80"
+    environment:
+      PROXY_KEY: ${PROXY_KEY:-dev-proxy-key}
     networks: [public]
     depends_on:
       - api-gateway
@@ -29,10 +33,18 @@ services:
       PORT: 8080
       JWT_SECRET: ${JWT_SECRET:-dev-only-change-me}
       CORS_ORIGINS: ${CORS_ORIGINS:-*}
-      AUTH_RATE_LIMIT: ${AUTH_RATE_LIMIT:-50}
+      # Request limits (gateway/src/limits.js). Per signed-in person a minute; per address a minute when not signed in;
+      # then per address in 15 minutes for passwords, one-time codes and public forms.
+      PROXY_KEY: ${PROXY_KEY:-dev-proxy-key}
+      USER_RATE_LIMIT: ${USER_RATE_LIMIT:-300}
+      ANON_RATE_LIMIT: ${ANON_RATE_LIMIT:-600}
+      LOGIN_RATE_LIMIT: ${LOGIN_RATE_LIMIT:-${AUTH_RATE_LIMIT:-100}}
+      OTP_RATE_LIMIT: ${OTP_RATE_LIMIT:-600}
+      FORM_RATE_LIMIT: ${FORM_RATE_LIMIT:-30}
       INTERNAL_KEY: ${INTERNAL_KEY:-dev-internal-key}
       OTP_DEV_MODE: ${OTP_DEV_MODE:-true}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      V1_ENFORCE_LOCKS: ${V1_ENFORCE_LOCKS:-false}   # the student app's lessons stay open until it has practice (R-11)
       AUTH_SERVICE_URL: http://auth-service:4001
       CONTENT_SERVICE_URL: http://content-service:4002
       AUTHOR_EDITING_SERVICE_URL: http://author-editing-service:4003

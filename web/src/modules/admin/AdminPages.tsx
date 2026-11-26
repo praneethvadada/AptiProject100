@@ -6,6 +6,9 @@ import { Field, Icon, Notice, TextInput, useLoad } from '../../components/ui';
 import { BatchPage, BatchesPage } from './Batches';
 import { JoinCodeModal } from './JoinCodeModal';
 import { AuditPage } from './Audit';
+import { RoadmapPage } from './Roadmap';
+import { SettingsPage } from './Settings';
+import { PatternsPage } from './Patterns';
 import { Confirm, Loading, Modal, PageHead, Pager, Problem, api, csvCell, download, roleLabel, useToast, when } from '../../shell/kit';
 
 function NameCodeModal({ title, initial, withDomains, onSave, onClose }: { title: string; initial?: { name: string; code: string | null; emailDomains?: string[] }; withDomains?: boolean; onSave: (v: { name: string; code: string; domains: string[] }) => Promise<void>; onClose: () => void }) {
@@ -414,6 +417,9 @@ export function AdminRoutes() {
       <Route path="people" element={<People />} />
       <Route path="enquiries" element={<Enquiries />} />
       <Route path="audit" element={<AuditPage />} />
+      <Route path="roadmap" element={<RoadmapPage />} />
+      <Route path="settings" element={<SettingsPage />} />
+      <Route path="patterns" element={<PatternsPage />} />
       <Route path="*" element={<Navigate to="/app" replace />} />
     </Routes>
   );

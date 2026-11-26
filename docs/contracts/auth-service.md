@@ -5,6 +5,7 @@ All paths are called through the gateway as `/api/auth/<path>` with a bearer tok
 ## Roles and logins
 - One `student` role. Students sign in by mobile code or college email code (the `/v1` layer); staff sign in with email and password (`POST /login`).
 - Public self sign-up is closed (`ALLOW_SELF_SIGNUP=false`): a student must join with a code from their college.
+- Password sign-in pauses an account after repeated wrong passwords (`429 ACCOUNT_LOCKED`); see `docs/contracts/gateway.md`.
 - Email codes go only to a college email domain (set per college), to an email already on an account, or to an email on a college roll list (`STUDENT_EMAIL_MODE=college`; `any` switches the rule off).
 
 ## Batches (admin)

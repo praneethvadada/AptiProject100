@@ -2,7 +2,8 @@ import 'server-only';
 import { cache } from 'react';
 import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
-import type { AccessSummary, Me, TopicCard } from '@nebriqo/shared';
+import { visitorHeaders } from './visitor';
+import type { AccessSummary, Me, RoadmapView, TopicCard } from '@nebriqo/shared';
 
 const API_URL = process.env.API_URL ?? 'http://localhost:4000';
 
@@ -13,7 +14,7 @@ export class ServerApiError extends Error {
 /** Server-side call to the API with the learner's cookies. A lost session sends the learner to sign in and back. */
 export async function serverApi<T>(path: string): Promise<T> {
   const jar = await cookies();
-  const res = await fetch(`${API_URL}${path}`, { headers: { cookie: jar.toString() }, cache: 'no-store' });
+  const res = await fetch(`${API_URL}${path}`, { headers: { cookie: jar.toString(), ...visitorHeaders(await headers()) }, cache: 'no-store' });
   if (res.status === 401) {
     const h = await headers();
     const here = h.get('x-pathname') ?? '/home';
@@ -40,5 +41,6 @@ export const learnerContext = cache(async (): Promise<{ me: Me; access: AccessSu
 });
 
 export const getTopics = cache(() => serverApi<TopicCard[]>('/v1/content/topics'));
+export const getRoadmap = cache(() => serverApi<RoadmapView>('/v1/roadmap'));
 
 export const features = { plans: process.env.NEXT_PUBLIC_FEATURE_PLANS === 'true' };

@@ -4,8 +4,10 @@ const { migrateWithRetry } = require('./migrate');
 const { ApiError, asyncHandler, makePool, requireUser, requireInternal, errorHandler } = require('./lib/common');
 const P = require('./lib/progress');
 const M = require('./lib/mastery');
+const R = require('./lib/reviews');
 const PACE = require('./lib/pace');
 const { getSettings } = require('./lib/config');
+const { scopeOf } = require('./lib/scope');
 
 const SERVICE_NAME = process.env.SERVICE_NAME || 'analyticsprogress-service';
 const PORT = Number(process.env.PORT || 4007);
@@ -23,6 +25,8 @@ app.disable('x-powered-by');
 app.use(express.json({ limit: '1mb' }));
 
 app.use(require('./v1'));
+app.use(require('./openings')(pool)); // R-05: trainers open topics early, with a reason
+app.use(require('./plan')(pool));     // R-07: placement from the baseline, and the study plan
 
 app.get('/health', (_req, res) => res.json({ service: SERVICE_NAME, status: 'UP', uptime: process.uptime(), timestamp: new Date().toISOString() }));
 app.get('/health/ready', async (_req, res) => {
@@ -42,12 +46,13 @@ const topicOr404 = (topics, slug) => {
 
 // ---------- Progress for the Constellation ----------
 app.get('/progress', requireUser, asyncHandler(async (req, res) => {
-  const topics = await P.getTopics();
-  const states = P.computeStates(topics, await P.loadStates(pool, req.user.id));
+  const [topics, cfg] = await Promise.all([P.getTopics(), getSettings(req.user.id)]);
+  const states = await P.statesFor(pool, req.user.id, topics, { cfg });
+  const level = cfg.unlock.requiredLevel;
   const out = topics.map((t) => {
     const s = states.get(t.slug);
     const p = s.p;
-    return { slug: t.slug, status: s.status, locked: s.locked, answered: p?.answers_total ?? 0, correct: p?.answers_correct ?? 0, lessonChunksViewed: p?.lesson_chunks_viewed ?? 0, lessonCompleted: p?.lesson_completed ?? false };
+    return { slug: t.slug, status: s.status, locked: s.locked, lock: P.lockView(topics, states, t.slug, level), answered: p?.answers_total ?? 0, correct: p?.answers_correct ?? 0, lessonChunksViewed: p?.lesson_chunks_viewed ?? 0, lessonCompleted: p?.lesson_completed ?? false };
   });
   const current = pickCurrent(topics, states);
   res.json({
@@ -59,10 +64,11 @@ app.get('/progress', requireUser, asyncHandler(async (req, res) => {
 app.get('/progress/topics/:slug', requireUser, asyncHandler(async (req, res) => {
   const [topics, cfg] = await Promise.all([P.getTopics(), getSettings(req.user.id)]);
   const t = topicOr404(topics, req.params.slug);
-  const s = P.computeStates(topics, await P.loadStates(pool, req.user.id)).get(t.slug);
+  const states = await P.statesFor(pool, req.user.id, topics, { cfg });
+  const s = states.get(t.slug);
   const w = await P.windowStats(pool, req.user.id, t.slug, cfg.mastery.practised.window);
   res.json({
-    slug: t.slug, status: s.status, locked: s.locked, requirement: M.requirementText(cfg), masteredRequirement: M.masteredText(cfg),
+    slug: t.slug, status: s.status, locked: s.locked, lock: P.lockView(topics, states, t.slug, cfg.unlock.requiredLevel), requirement: M.requirementText(cfg), masteredRequirement: M.masteredText(cfg),
     answered: s.p?.answers_total ?? 0, recentAccuracyPercent: Math.round(w.accuracy * 100), recentWindow: w.n,
     lessonChunksViewed: s.p?.lesson_chunks_viewed ?? 0, lessonCompleted: s.p?.lesson_completed ?? false,
     pace: await paceView(pool, req.user.id, t, cfg),
@@ -79,10 +85,15 @@ async function paceView(db, userId, topic, cfg) {
   };
 }
 
-// Trainer (or admin) sets a student's pace stage for a topic, with a reason. TODO(A-04): limit trainers to their own batches.
+// Trainer (or admin) sets a student's pace stage for a topic, with a reason. A trainer is limited to their own batches.
 const overrideSchema = z.object({ stage: z.string().refine(PACE.isStage, 'Unknown pace stage'), reason: z.string().trim().min(3, 'Give a reason').max(300) });
 app.put('/pace/:userId/:topicSlug', requireUser, asyncHandler(async (req, res) => {
   if (!['trainer', 'admin'].includes(req.user.role)) throw new ApiError(403, 'FORBIDDEN', 'Only a trainer can change a pace stage');
+  if (req.user.role === 'trainer') {   // a trainer can only change the pace of a student in one of their own batches
+    const [mine, student] = await Promise.all([scopeOf(req.user.id, { fresh: true }), scopeOf(req.params.userId, { fresh: true })]);
+    const b = student?.role === 'student' ? student.batchIds?.[0] : null;
+    if (!b || !mine?.batchIds?.includes(b)) throw new ApiError(403, 'NOT_YOUR_STUDENT', 'That student is not in one of your batches');
+  }
   const b = overrideSchema.parse(req.body);
   const [topics, cfg] = await Promise.all([P.getTopics(), getSettings(req.params.userId)]);
   const t = topicOr404(topics, req.params.topicSlug);
@@ -106,7 +117,7 @@ app.post('/progress/lesson', requireUser, asyncHandler(async (req, res) => {
   const t = topicOr404(topics, b.topicSlug);
   if (t.status !== 'ready') throw new ApiError(409, 'LESSON_NOT_READY', 'This lesson is still being prepared.');
   const out = await tx(async (db) => {
-    const states = P.computeStates(topics, await P.loadStates(db, req.user.id));
+    const states = await P.statesFor(db, req.user.id, topics);
     if (states.get(t.slug).locked) throw new ApiError(423, 'TOPIC_LOCKED', 'This topic opens after you practise the topics it needs.');
     const prev = states.get(t.slug).p?.lesson_chunks_viewed ?? 0;
     const viewed = Math.min(Math.max(prev, b.chunksViewed), t.chunkCount);
@@ -136,7 +147,7 @@ app.get('/home', requireUser, asyncHandler(async (req, res) => {
   const topics = await P.getTopics();
   const cfg = await getSettings(uid);
   const progress = await P.loadStates(pool, uid);
-  const states = P.computeStates(topics, progress);
+  const states = await P.statesFor(pool, uid, topics, { cfg, progress });
   const current = pickCurrent(topics, states);
   const totalWeeks = Math.max(...topics.map((t) => t.week));
   const masteredCount = [...states.values()].filter((s) => P.rank(s.status) >= P.RANK.mastered).length;
@@ -193,8 +204,33 @@ app.get('/home', requireUser, asyncHandler(async (req, res) => {
 app.get('/internal/unlock', requireInternal, asyncHandler(async (req, res) => {
   const topics = await P.getTopics();
   const t = topicOr404(topics, String(req.query.topic));
-  const s = P.computeStates(topics, await P.loadStates(pool, String(req.query.userId))).get(t.slug);
-  res.json({ unlocked: !s.locked });
+  const s = (await P.statesFor(pool, String(req.query.userId), topics)).get(t.slug);
+  res.json({ unlocked: !s.locked, openedEarly: !!s.openedEarly });
+}));
+
+// Internal: which topics are locked (or opened early) for a student, and why. The gateway adds this to the student app's lesson list.
+app.get('/internal/v1/locks/:userId', requireInternal, asyncHandler(async (req, res) => {
+  const [topics, cfg] = await Promise.all([P.getTopics(), getSettings(req.params.userId)]);
+  const states = await P.statesFor(pool, req.params.userId, topics, { cfg });
+  const level = cfg.unlock.requiredLevel;
+  const out = {}, statuses = {};
+  for (const t of topics) {
+    statuses[t.slug] = states.get(t.slug).status;
+    const v = P.lockView(topics, states, t.slug, level);
+    if (v) out[t.slug] = { locked: states.get(t.slug).locked, ...v };
+  }
+  res.json({ requiredLevel: level, statuses, topics: out });
+}));
+
+// Internal: what is due for review (R-13), and the mastered topics mixed review may draw from (LP-09).
+app.get('/internal/v1/reviews/:userId', requireInternal, asyncHandler(async (req, res) => {
+  const [topics, cfg] = await Promise.all([P.getTopics(), getSettings(req.params.userId)]);
+  const states = await P.statesFor(pool, req.params.userId, topics, { cfg });
+  const rows = (await pool.query(`SELECT topic_slug AS "topicSlug", step, due_on::text AS "dueOn", last_passed AS "lastPassed", reviews_done AS "reviewsDone"
+    FROM topic_reviews WHERE user_id = $1 ORDER BY due_on, topic_slug`, [req.params.userId])).rows;
+  const today = (await pool.query(`SELECT ${P.TODAY}::text AS d`)).rows[0].d;
+  const list = rows.filter((r) => topics.some((t) => t.slug === r.topicSlug)).map((r) => ({ ...r, status: states.get(r.topicSlug)?.status ?? 'not_started' }));
+  res.json({ today, due: list.filter((r) => r.dueOn <= today), upcoming: list.filter((r) => r.dueOn > today), mix: R.mixTopics(topics, (s) => states.get(s)?.status ?? 'not_started') });
 }));
 
 // Internal: a student's pace stage for a topic. quizpractice-service asks this when it starts a session.
@@ -207,6 +243,8 @@ const stageEnum = z.enum(['learning', 'steady', 'test', 'exam_ready']);
 const doneSchema = z.object({
   userId: z.string().uuid(), topicSlug: z.string(), sessionId: z.string().uuid(),
   pace: stageEnum.default('steady'),
+  topicQuestions: z.number().int().min(0).optional(),   // how many questions the topic has, so a small topic can still be reviewed
+  reviewable: z.boolean().default(true),                // false for work on old mistakes: it cannot count as the topic's spaced review
   answers: z.array(z.object({
     questionNo: z.number().int(), correct: z.boolean(), sure: z.boolean(), seconds: z.number().int(),
     level: z.number().int().min(1).max(3).default(1), mistakeCode: z.string().nullable().optional(), mistakeTitle: z.string().nullable().optional(),
@@ -218,7 +256,9 @@ async function sessionsAtTestPace(db, userId, slug, cfg) {
   const rows = (await db.query(
     `SELECT session_id, (min(created_at AT TIME ZONE 'Asia/Kolkata'))::date::text AS day, count(*)::int AS n,
             count(*) FILTER (WHERE correct)::int AS correct, count(*) FILTER (WHERE level >= 2)::int AS "hardMedium"
-     FROM answer_log WHERE user_id = $1 AND topic_slug = $2 AND pace = ANY($3) GROUP BY session_id`,
+     FROM answer_log WHERE user_id = $1 AND topic_slug = $2 AND pace = ANY($3)
+       AND created_at > coalesce((SELECT demoted_at FROM topic_progress WHERE user_id = $1 AND topic_slug = $2), '-infinity')
+     GROUP BY session_id`,
     [userId, slug, M.stagesFrom(cfg.mastery.mastered.minPace)])).rows;
   return rows;
 }
@@ -230,7 +270,7 @@ app.post('/internal/practice-completed', requireInternal, asyncHandler(async (re
   const result = await tx(async (db) => {
     // One completion at a time per student, so two tabs cannot both move a stage or both pass a review.
     await db.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`practice:${b.userId}`]);
-    const beforeStates = P.computeStates(topics, await P.loadStates(db, b.userId));
+    const beforeStates = await P.statesFor(db, b.userId, topics, { cfg });
     const prev = beforeStates.get(t.slug).status;
 
     let added = 0, correct = 0;
@@ -251,9 +291,31 @@ app.post('/internal/practice-completed', requireInternal, asyncHandler(async (re
     const total = (await db.query('SELECT answers_total FROM topic_progress WHERE user_id = $1 AND topic_slug = $2', [b.userId, t.slug])).rows[0].answers_total;
     const recent = await P.windowStats(db, b.userId, t.slug, cfg.mastery.practised.window);
 
-    // Status: Practised, then Mastered.
-    const after = M.nextStatus({ prev, recent, sessions: await sessionsAtTestPace(db, b.userId, t.slug, cfg) }, cfg);
-    if (after !== prev) {
+    // Spaced review (R-13): if this topic is due and the session has enough of its questions, it is the review.
+    const today = (await db.query(`SELECT ${P.TODAY}::text AS d`)).rows[0].d;
+    const due = (await db.query('SELECT step, due_on::text AS "dueOn" FROM topic_reviews WHERE user_id = $1 AND topic_slug = $2 FOR UPDATE', [b.userId, t.slug])).rows[0];
+    let review = null;
+    if (added && b.reviewable && R.isDue(due, today) && P.rank(prev) >= P.RANK.practised) {
+      const verdict = R.judge({ n: added, correct }, cfg.mastery.retained, b.topicQuestions);
+      if (verdict) {
+        const next = R.afterReview(due.step, verdict.passed, cfg.review.gapsDays, today);
+        await db.query('UPDATE topic_reviews SET step = $3, due_on = $4, last_review_on = $5, last_passed = $6, reviews_done = reviews_done + 1 WHERE user_id = $1 AND topic_slug = $2',
+          [b.userId, t.slug, next.step, next.dueOn, today, verdict.passed]);
+        review = { passed: verdict.passed, nextOn: next.dueOn, dropped: false };
+      }
+    }
+
+    // A failed review moves the topic back to Practised (spec 7.2); it must be mastered again from new sessions.
+    const dropped = review && !review.passed && P.rank(prev) >= P.RANK.mastered;
+    if (dropped) {
+      review.dropped = true;
+      await db.query("UPDATE topic_progress SET status = 'practised', mastered_at = NULL, demoted_at = now() WHERE user_id = $1 AND topic_slug = $2", [b.userId, t.slug]);
+      await db.query('DELETE FROM retention_checks WHERE user_id = $1 AND topic_slug = $2', [b.userId, t.slug]);
+    }
+
+    // Status: Practised, then Mastered (not in the same session that failed a review).
+    const after = dropped ? 'practised' : M.nextStatus({ prev, recent, sessions: await sessionsAtTestPace(db, b.userId, t.slug, cfg) }, cfg);
+    if (!dropped && after !== prev) {
       await db.query(
         `UPDATE topic_progress SET status = $3, mastered_at = CASE WHEN $3 = 'mastered' THEN now() ELSE mastered_at END WHERE user_id = $1 AND topic_slug = $2`,
         [b.userId, t.slug, after]);
@@ -262,7 +324,7 @@ app.post('/internal/practice-completed', requireInternal, asyncHandler(async (re
     // Retained: a good session on a mastered topic counts as the day-7 / day-21 review once that many days have passed.
     let retention = null;
     let finalStatus = after;
-    if (added && (after === 'mastered') && prev === 'mastered') {
+    if (added && b.reviewable && (after === 'mastered') && prev === 'mastered') {
       const m = (await db.query(`SELECT (${P.TODAY} - (mastered_at AT TIME ZONE 'Asia/Kolkata')::date)::int AS "daysSince" FROM topic_progress WHERE user_id = $1 AND topic_slug = $2`, [b.userId, t.slug])).rows[0];
       const passed = (await db.query('SELECT review_day FROM retention_checks WHERE user_id = $1 AND topic_slug = $2', [b.userId, t.slug])).rows.map((r) => r.review_day);
       const r = M.nextRetention({ passed, daysSince: m?.daysSince ?? 0, session: { n: added, correct } }, cfg);
@@ -271,6 +333,14 @@ app.post('/internal/practice-completed', requireInternal, asyncHandler(async (re
         retention = { passedDay: r.passDay };
         if (r.retained) { finalStatus = 'retained'; await db.query("UPDATE topic_progress SET status = 'retained' WHERE user_id = $1 AND topic_slug = $2", [b.userId, t.slug]); }
       }
+    }
+
+    // A newly mastered topic enters spaced review from the first gap (also when it is mastered again after dropping).
+    if (P.rank(finalStatus) >= P.RANK.mastered) {
+      const first = R.firstReview(cfg.review.gapsDays, today);
+      const again = P.rank(prev) < P.RANK.mastered;
+      await db.query(`INSERT INTO topic_reviews (user_id, topic_slug, step, due_on) VALUES ($1,$2,$3,$4) ON CONFLICT (user_id, topic_slug)
+        ${again ? 'DO UPDATE SET step = $3, due_on = $4' : 'DO NOTHING'}`, [b.userId, t.slug, first.step, first.dueOn]);
     }
 
     // Pace: move up one stage after 80% over 20 answers at this stage.
@@ -288,12 +358,12 @@ app.post('/internal/practice-completed', requireInternal, asyncHandler(async (re
     }
 
     if (added) { await P.addActivity(db, b.userId, 'practice', t.slug, 1); await P.touchStreak(db, b.userId); }
-    const afterStates = P.computeStates(topics, await P.loadStates(db, b.userId));
+    const afterStates = await P.statesFor(db, b.userId, topics, { cfg });
     const topicsOpened = topics.filter((x) => beforeStates.get(x.slug).locked && !afterStates.get(x.slug).locked).map(({ slug, name }) => ({ slug, name }));
     return {
       before: prev, after: finalStatus, newStatus: finalStatus !== prev ? finalStatus : null,
       accuracyPercent: Math.round(recent.accuracy * 100), window: recent.n, answeredTotal: total, requirement: M.requirementText(cfg), topicsOpened,
-      retention, paceChange,
+      retention, paceChange, review,
     };
   });
   res.json(result);

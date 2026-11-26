@@ -5,6 +5,8 @@
   "main": "src/index.js",
   "scripts": {
     "start": "node src/index.js",
+    "test:unit": "node test/roadmap.unit.js && node test/settings.unit.js && node test/patterns.unit.js && node test/lessons.unit.js",
+    "test:e2e": "for f in test/*.e2e.js; do node \"$f\" || exit 1; done",
     "dev": "node --watch src/index.js",
     "migrate:up": "node src/migrate.js up",
     "migrate:down": "node src/migrate.js down",

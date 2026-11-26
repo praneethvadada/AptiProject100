@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { headers } from 'next/headers';
 import { AppNav } from '@/components/AppNav';
 import { CccLogo, Wordmark } from '@/components/Brand';
 import { learnerContext } from '@/lib/server-api';
@@ -6,6 +7,8 @@ import { learnerContext } from '@/lib/server-api';
 /** Learner frame: NEBRIQO with the institution's name, CCC logo top-right (BR-01), tabs on phones and a side menu on computers. */
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const { me } = await learnerContext();
+  // The roadmap map needs more room than a reading page: a map with details beside it.
+  const wide = ((await headers()).get('x-pathname') ?? '').startsWith('/roadmap');
   return (
     <div className="flex min-h-dvh flex-col">
       <header className="sticky top-0 z-20 border-b border-line bg-white">
@@ -25,7 +28,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       </header>
       <div className="flex flex-1">
         <AppNav variant="side" />
-        <main id="main" className="mx-auto w-full min-w-0 max-w-3xl flex-1 px-4 pb-24 pt-5 md:px-8 md:pb-10">{children}</main>
+        <main id="main" className={`mx-auto w-full min-w-0 ${wide ? 'max-w-6xl' : 'max-w-3xl'} flex-1 px-4 pb-24 pt-5 md:px-8 md:pb-10`}>{children}</main>
       </div>
       <AppNav variant="tabs" />
     </div>

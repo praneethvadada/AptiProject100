@@ -5,6 +5,8 @@
   "main": "src/index.js",
   "scripts": {
     "start": "node src/index.js",
+    "test:unit": "node test/seed.unit.js && node test/mistakes.unit.js",
+    "test:e2e": "node e2e/practice.e2e.js && node e2e/review.e2e.js",
     "dev": "node --watch src/index.js",
     "migrate:up": "node src/migrate.js up",
     "migrate:down": "node src/migrate.js down",

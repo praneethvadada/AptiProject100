@@ -94,7 +94,7 @@ router.get('/admin/batches/:id/students', asyncHandler(async (req, res) => {
   const total = (await query(`SELECT count(*)::int AS n FROM master_students ms WHERE ${where}`, vals)).rows[0].n;
   const rows = (await query(
     `SELECT ms.id, ms.roll_number AS "rollNumber", ms.full_name AS "fullName", ms.email, ms.phone, b.name AS "branchName",
-            (u.id IS NOT NULL) AS registered
+            (u.id IS NOT NULL) AS registered, u.id AS "userId"
      FROM master_students ms JOIN branches b ON b.id = ms.branch_id LEFT JOIN users u ON u.master_student_id = ms.id
      WHERE ${where} ORDER BY ms.roll_number LIMIT $${vals.length + 1} OFFSET $${vals.length + 2}`, [...vals, limit, (page - 1) * limit])).rows;
   res.json({ students: rows, page, limit, total });
@@ -163,6 +163,14 @@ router.get('/trainer/batches/:id/students', asyncHandler(async (req, res) => {
             (u.id IS NOT NULL) AS joined, u.id AS "userId", u.status, u.last_login_at AS "lastLoginAt"
      FROM master_students ms LEFT JOIN users u ON u.master_student_id = ms.id WHERE ms.batch_id = $1 ORDER BY ms.roll_number`, [req.params.id])).rows;
   res.json({ batch, students: rows });
+}));
+
+// One batch by id (name, college), for services that need to check a batch exists or show its name.
+router.get('/internal/batches/:id', asyncHandler(async (req, res) => {
+  if (req.headers['x-internal-key'] !== (process.env.INTERNAL_KEY || 'dev-internal-key')) throw new ApiError(403, 'FORBIDDEN', 'Internal endpoint');
+  const b = await getBatch(req.params.id);
+  if (!b) throw notFound('Batch');
+  res.json({ batch: { id: b.id, name: b.name, collegeId: b.collegeId, collegeName: b.collegeName, programmeWeeks: b.programmeWeeks, hoursPerWeek: b.hoursPerWeek, startsOn: b.startsOn } });
 }));
 
 // ======================= Scope for other services =======================

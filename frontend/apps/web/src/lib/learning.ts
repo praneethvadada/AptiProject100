@@ -17,3 +17,6 @@ export function greeting(now = new Date()): string {
 
 /** About 4 minutes a part, from the wireframe estimates. */
 export const minutesFor = (parts: number) => Math.max(5, Math.round(parts * 4 / 5) * 5);
+
+/** Today's date in India, as YYYY-MM-DD, for comparing with due dates. */
+export const todayIST = (now = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(now);

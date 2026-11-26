@@ -8,11 +8,16 @@
     "dev": "node --watch src/index.js",
     "migrate:up": "node src/migrate.js up",
     "migrate:down": "node src/migrate.js down",
-    "migrate:create": "node-pg-migrate create --migrations-dir migrations --migration-file-language js"
+    "migrate:create": "node-pg-migrate create --migrations-dir migrations --migration-file-language js",
+    "test:unit": "cd ../.. && docker compose run --rm --no-deps -T -v \"$PWD/services/author-editing-service/test:/app/test:ro\" author-editing-service node test/rules.unit.js",
+    "test:e2e": "node e2e/studio.e2e.js"
   },
   "dependencies": {
+    "exceljs": "^4.4.0",
     "express": "^4.21.2",
+    "multer": "^2.5.0",
+    "node-pg-migrate": "^7.9.1",
     "pg": "^8.13.1",
-    "node-pg-migrate": "^7.9.1"
+    "zod": "^3.25.76"
   }
 }
