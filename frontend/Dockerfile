@@ -15,8 +15,12 @@ FROM node:22-slim
 RUN useradd -r -u 1001 nebriqo
 WORKDIR /repo/apps/web
 COPY --from=build /repo /repo
+# Next.js writes resized images here while running; without this every image request logs a permission error.
+RUN mkdir -p .next/cache && chown -R nebriqo .next/cache
 USER nebriqo
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
+# Records each connection's real address for request limits (see apps/web/socket-address.js).
+ENV NODE_OPTIONS="--require /repo/apps/web/socket-address.js"
 EXPOSE 3000
 # API_URL is read at run time: it points at our API gateway, which serves /v1 for this app.
 CMD ["./node_modules/.bin/next", "start", "-p", "3000"]

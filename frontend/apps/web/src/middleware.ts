@@ -1,9 +1,10 @@
 import { NextResponse, type NextRequest } from 'next/server';
+import { visitorHeaders } from './lib/visitor';
 
 const API_URL = process.env.API_URL ?? 'http://localhost:4000';
 // Pages for people who are not signed in. Someone who is signed in goes straight to their home (never sees these).
 const PUBLIC_ONLY = ['/', '/signin', '/join', '/for-everyone', '/institutions', '/help', '/privacy', '/terms'];
-const PROTECTED = ['/home', '/learn', '/access', '/account', '/join-code', '/join/about', '/join/guardian'];
+const PROTECTED = ['/home', '/learn', '/roadmap', '/practice', '/review', '/baseline', '/access', '/account', '/join-code', '/join/about', '/join/guardian'];
 
 function expiresSoon(jwt: string | undefined): boolean {
   if (!jwt) return true;
@@ -55,7 +56,7 @@ export async function middleware(req: NextRequest) {
   if (!rt) return toSignIn(false);
 
   try {
-    const res = await fetch(`${API_URL}/v1/auth/refresh`, { method: 'POST', headers: { cookie: `nbq_rt=${rt}` } });
+    const res = await fetch(`${API_URL}/v1/auth/refresh`, { method: 'POST', headers: { cookie: `nbq_rt=${rt}`, ...visitorHeaders(req.headers) } });
     if (!res.ok) return toSignIn(true);
     const setCookies = res.headers.getSetCookie();
     const fresh = Object.fromEntries(setCookies.map((c) => c.split(';')[0]!.split('=')).map(([k, ...v]) => [k, v.join('=')]));

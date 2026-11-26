@@ -1,18 +1,30 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { formatDateIST } from '@nebriqo/shared';
+import { formatDateIST, type BaselineStatus, type ReviewView, type StudyPlan } from '@nebriqo/shared';
 import { AccessCard } from '@/components/AccessCard';
 import { AttentionBanner } from '@/components/AttentionBanner';
 import { Icon } from '@/components/Icon';
 import { Journey } from '@/components/Journey';
 import { Banner, ButtonLink, Chip } from '@/components/ui';
-import { getTopics, learnerContext } from '@/lib/server-api';
+import { BaselineReminder } from '@/components/BaselineReminder';
+import { ReviewReminder } from '@/components/ReviewReminder';
+import { getTopics, learnerContext, serverApi, ServerApiError } from '@/lib/server-api';
 import { greeting, minutesFor, nextLesson } from '@/lib/learning';
 
 export const metadata: Metadata = { title: 'Home' };
 
 export default async function Home({ searchParams }: { searchParams: Promise<{ welcome?: string; joined?: string }> }) {
-  const [{ me, access }, topics, sp] = await Promise.all([learnerContext(), getTopics(), searchParams]);
+  const [{ me, access }, allTopics, sp] = await Promise.all([learnerContext(), getTopics(), searchParams]);
+  // The reminders are extras: Home still opens if either service cannot be reached. A lost session still goes to sign-in.
+  const optional = <T,>(path: string) => serverApi<T>(path).catch((e) => { if (e instanceof ServerApiError) return null; throw e; });
+  const [review, baseline, plan] = await Promise.all([optional<ReviewView>('/v1/review'), optional<BaselineStatus>('/v1/baseline'), optional<StudyPlan>('/v1/plan')]);
+  const tested = baseline?.state === 'finished';
+  const planned = plan?.built ? plan : null;
+  // With a plan, lessons are suggested in its order, and never for a topic already mastered or skipped.
+  const byId = new Map(allTopics.map((t) => [t.id, t]));
+  const topics = planned
+    ? planned.weeks.flatMap((w) => w.topics).filter((t) => t.status !== 'mastered' && t.status !== 'retained').flatMap((t) => byId.get(t.id) ?? [])
+    : allTopics;
   const canStartNew = access.topicsPerWeek === null || access.topicsStartedThisWeek < access.topicsPerWeek;
   const next = nextLesson(topics, canStartNew);
   // On the free plan with this week's topics used, show topics already started first, then what opens next week, clearly marked.
@@ -33,10 +45,18 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ w
 
       {sp.joined === '1' && me.institution && <Banner kind="ok" title={`You have a place in ${me.institution.cohortName}`}>Your progress carried over, and every topic is open to you now.</Banner>}
       {access.attention && <AttentionBanner g={access.attention} />}
+      {review && <ReviewReminder review={review} />}
 
+      {/* If the plan cannot be read, do not ask for it to be built again. */}
+      {baseline && <BaselineReminder baseline={baseline} planBuilt={plan?.built !== false} />}
       <section className="card p-3" aria-label="Your path">
-        <Journey at={1} note="Opens soon" />
-        <p className="m-0 mt-2 px-1 text-center text-[13px] text-slate">Your baseline test is being prepared. Start with the lessons for your first weeks now; they count towards your plan.</p>
+        <Journey at={planned ? 3 : tested ? 2 : 1} note={!planned && (!baseline || baseline.state === 'not_ready') ? 'Opens soon' : 'You are here'} />
+        <p className="m-0 mt-2 px-1 text-center text-[13px] text-slate">
+          {planned ? <>Week {planned.currentWeek} of {planned.totalWeeks} of your plan. <Link href="/roadmap" className="font-semibold text-violet">See your plan</Link></>
+            : tested ? <>You scored {baseline.percent}% in your baseline. <Link href="/baseline/result" className="font-semibold text-violet">See the result</Link></>
+            : !baseline || baseline.state === 'not_ready' ? 'Your baseline test is being prepared. Start with the lessons for your first weeks now; they count towards your plan.'
+              : 'Lessons and practice count towards your plan, before and after the test.'}
+        </p>
       </section>
 
       {next ? (
@@ -50,7 +70,13 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ w
         </section>
       ) : (
         <section className="card p-5">
-          {canStartNew ? (
+          {canStartNew && planned ? (
+            <>
+              <h2 className="m-0 text-lg font-semibold">No new lesson in your plan just now</h2>
+              <p className="m-0 mt-1 text-[15px] text-slate">Lessons are being added each week. Meanwhile, practise this week’s topics.</p>
+              <ButtonLink href="/roadmap" className="mt-3">Open your plan</ButtonLink>
+            </>
+          ) : canStartNew ? (
             <>
               <h2 className="m-0 text-lg font-semibold">You have read every lesson that is ready</h2>
               <p className="m-0 mt-1 text-[15px] text-slate">New lessons are being added each week. Ask to be told when one is ready from its page in Lessons.</p>

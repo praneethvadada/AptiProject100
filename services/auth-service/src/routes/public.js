@@ -4,6 +4,7 @@ const { ApiError, asyncHandler } = require('../lib/errors');
 const schemas = require('../lib/schemas');
 const { issueTokens, hashToken } = require('../lib/tokens');
 const { USER_SELECT, userDto, findUser, hashPassword, checkPassword } = require('../lib/users');
+const guard = require('../lib/loginGuard');
 
 // ---------- Dropdown data for the signup form ----------
 router.get('/public/colleges', asyncHandler(async (_req, res) => {
@@ -93,6 +94,8 @@ const DUMMY_HASH = require('bcryptjs').hashSync('not-a-real-password', 10);
 
 router.post('/login', asyncHandler(async (req, res) => {
   const body = schemas.login.parse(req.body);
+  const account = guard.accountOf(body), address = guard.addressOf(req);
+  await guard.assertNotPaused(account, address);
   let row;
   if (body.email) {
     row = (await query(`${USER_SELECT} WHERE u.email = $1`, [body.email])).rows[0];
@@ -101,7 +104,11 @@ router.post('/login', asyncHandler(async (req, res) => {
   }
 
   const ok = await checkPassword(body.password, row && row.password_hash ? row.password_hash : DUMMY_HASH);
-  if (!row || !row.password_hash || !ok) throw new ApiError(401, 'INVALID_CREDENTIALS', 'Invalid credentials');
+  if (!row || !row.password_hash || !ok) {
+    await guard.recordFailure(account, address);
+    throw new ApiError(401, 'INVALID_CREDENTIALS', 'Invalid credentials');
+  }
+  await guard.clearFailures(account, address);
   if (row.status !== 'active') throw new ApiError(403, 'ACCOUNT_DISABLED', 'This account is disabled. Contact your administrator.');
 
   const result = await tx(async (db) => {

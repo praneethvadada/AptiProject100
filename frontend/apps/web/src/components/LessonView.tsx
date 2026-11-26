@@ -2,10 +2,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import type { Lesson, TopicCard } from '@nebriqo/shared';
+import type { Lesson, TopicCard, PracticeTopic, PracticeSession } from '@nebriqo/shared';
 import { api, ApiFailure } from '@/lib/api';
 import { flushProgress, isSavedOffline, queueProgress, saveLessonOffline } from '@/lib/offline';
 import { BlankStep } from './BlankStep';
+import { Diagram, FormulaCard, RecallCards, SolvedExample } from './LessonParts';
+import { LevelChip } from './LevelChip';
 import { Formula } from './Formula';
 import { Icon } from './Icon';
 import { LessonText } from './LessonText';
@@ -32,6 +34,13 @@ export function LessonView({ topicId, startPart }: { topicId: string; startPart?
   const [moving, setMoving] = useState(false);
   const [sheet, setSheet] = useState(false);
   const closeSheet = useCallback(() => setSheet(false), []);
+  // The student's level in this topic (LN-01), and whether it can be practised. Left empty when offline.
+  const [practice, setPractice] = useState<PracticeTopic | null>(null);
+  useEffect(() => {
+    let live = true;
+    api<PracticeTopic>(`/v1/practice/topics/${topicId}`).then((t) => { if (live) setPractice(t); }).catch(() => undefined);
+    return () => { live = false; };
+  }, [topicId, finished]);
 
   const sendProgress = useCallback((i: { topicId: string; chunkOrder: number; completed?: boolean }) => api(`/v1/content/topics/${i.topicId}/progress`, { body: { chunkOrder: i.chunkOrder, completed: i.completed } }), []);
 
@@ -95,7 +104,7 @@ export function LessonView({ topicId, startPart }: { topicId: string; startPart?
 
   const { lesson } = view;
   if (lesson.status === 'in_preparation') return <InPreparation lesson={lesson} />;
-  if (finished) return <Finished lesson={lesson} />;
+  if (finished) return <Finished lesson={lesson} practice={practice} />;
 
   const chunk = lesson.chunks[index]!;
   const last = index === lesson.chunks.length - 1;
@@ -110,6 +119,7 @@ export function LessonView({ topicId, startPart }: { topicId: string; startPart?
       <div>
         <p className="m-0 text-[13px] text-slate">{lesson.track} · Week {lesson.week}</p>
         <h1 id="lesson-title" className="m-0 text-[24px] font-bold">{lesson.topicName}</h1>
+        {practice && <div className="mt-2"><LevelChip status={practice.status} locked={practice.locked} /></div>}
       </div>
 
       <nav aria-label="Parts of this lesson" className="min-w-0">
@@ -131,7 +141,7 @@ export function LessonView({ topicId, startPart }: { topicId: string; startPart?
       {index === 0 && lesson.progress.completed && <Banner kind="ok" title="You have read this lesson">Read it again any time; going over it helps it stay.</Banner>}
 
       <section className="card relative overflow-hidden p-5" style={{ backgroundImage: WATERMARK }} aria-labelledby="part-title">
-        {!chunk.title.toLowerCase().startsWith(KIND_LABEL[chunk.kind]!.toLowerCase()) && <p className="m-0 text-[13px] font-semibold text-violet">{KIND_LABEL[chunk.kind]}</p>}
+        {!chunk.recall && !chunk.example && !chunk.title.toLowerCase().startsWith(KIND_LABEL[chunk.kind]!.toLowerCase()) && <p className="m-0 text-[13px] font-semibold text-violet">{KIND_LABEL[chunk.kind]}</p>}
         <div className="mb-3 flex items-start justify-between gap-2">
           <h2 id="part-title" tabIndex={-1} className="m-0 text-[20px] font-bold">{chunk.title}</h2>
           <button type="button" onClick={() => setSheet(true)} aria-label={mark ? 'Bookmarked. Edit the note' : 'Bookmark and add a note'} aria-haspopup="dialog"
@@ -142,6 +152,10 @@ export function LessonView({ topicId, startPart }: { topicId: string; startPart?
         {mark?.note && <p className="m-0 mb-3 rounded-lg bg-lav px-3 py-2 text-[14px] text-ink"><span className="font-semibold">Your note: </span>{mark.note}</p>}
         <LessonText body={chunk.body} />
         {chunk.formula && chunk.formula.split('\n').map((f, i) => <Formula key={i} tex={f} />)}
+        {chunk.diagram && <Diagram diagram={chunk.diagram} />}
+        {chunk.recall && <RecallCards key={chunk.id} recall={chunk.recall} />}
+        {chunk.formulas && <FormulaCard key={chunk.id} formulas={chunk.formulas} />}
+        {chunk.example && <SolvedExample key={chunk.id} example={chunk.example} />}
         {chunk.blank && <div className="mt-3"><BlankStep key={chunk.id} blank={chunk.blank} label={chunk.kind === 'check' ? 'Quick check' : 'Your turn for one step'} /></div>}
       </section>
 
@@ -220,17 +234,33 @@ function SaveOffline({ topicId, saved, onSaved }: { topicId: string; saved: bool
   );
 }
 
-function Finished({ lesson }: { lesson: Lesson }) {
+function Finished({ lesson, practice }: { lesson: Lesson; practice: PracticeTopic | null }) {
+  const router = useRouter();
+  const [starting, setStarting] = useState(false);
+  const [checkError, setCheckError] = useState<string | null>(null);
+  const canPractise = !!practice && !practice.locked && practice.questions.total > 0;
+  /** The lesson ends with a quick check of a few questions (LN-07): a short practice session, with the same feedback. */
+  async function quickCheck() {
+    setStarting(true); setCheckError(null);
+    try {
+      const s = await api<PracticeSession>('/v1/practice/sessions', { body: { topicId: lesson.topicId, count: 4 } });
+      router.push(`/practice/session/${s.session.id}`);
+    } catch (e) { setCheckError(e instanceof ApiFailure ? e.message : 'The quick check did not start. Please try again.'); setStarting(false); }
+  }
   const [next, setNext] = useState<TopicCard | null>(null);
   useEffect(() => {
     api<TopicCard[]>('/v1/content/topics').then((ts) => setNext(ts.find((t) => t.id !== lesson.topicId && t.lessonStatus === 'published' && t.chunksRead < t.chunksTotal) ?? null)).catch(() => undefined);
   }, [lesson.topicId]);
+
   return (
     <section className="flex flex-col items-start gap-4" aria-labelledby="done">
       <span className="flex h-14 w-14 items-center justify-center rounded-full bg-ok-bg text-ok"><Icon name="check" size={30} strokeWidth={2.4} /></span>
       <h1 id="done" tabIndex={-1} ref={(el) => el?.focus()} className="m-0 text-[24px] font-bold">Lesson read: {lesson.topicName}</h1>
-      <p className="m-0 text-[16px]">Well done. Practice questions for this topic are on their way; reading the lesson first means you will be ready for them.</p>
-      {next && <ButtonLink href={`/learn/${next.id}`} full>Next lesson: {next.name}</ButtonLink>}
+      <p className="m-0 text-[16px]">{canPractise ? 'Well done. Check yourself with a few questions, then practise: that is what makes it stay.' : 'Well done. When practice opens for this topic, having read the lesson will help.'}</p>
+      {checkError && <Banner kind="err" title="The quick check did not start">{checkError}</Banner>}
+      {canPractise && <Button full icon="check" loading={starting} onClick={() => void quickCheck()}>Quick check: {Math.min(4, practice!.questions.total)} questions</Button>}
+      {canPractise && <ButtonLink href={`/practice/${lesson.topicId}`} variant="secondary" full icon="bolt">Practise this topic</ButtonLink>}
+      {next && <ButtonLink href={`/learn/${next.id}`} full variant={canPractise ? 'secondary' : 'primary'}>Next lesson: {next.name}</ButtonLink>}
       <ButtonLink href="/learn" variant="secondary" full>Back to lessons</ButtonLink>
     </section>
   );

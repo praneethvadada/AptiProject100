@@ -13,9 +13,9 @@ export const adminModule: ConsoleModule = {
     { to: '/app/people', label: 'People', icon: 'user' },
     { to: '/app/enquiries', label: 'Enquiries', icon: 'tests' },
     { to: '/app/audit', label: 'Audit log', icon: 'square' },
-    { to: '/app/roadmap', label: 'Roadmap', icon: 'star', soon: true },
-    { to: '/app/settings', label: 'Mastery and speed', icon: 'chart', soon: true },
-    { to: '/app/patterns', label: 'Company patterns', icon: 'shield', soon: true },
+    { to: '/app/roadmap', label: 'Roadmap', icon: 'star' },
+    { to: '/app/settings', label: 'Mastery and speed', icon: 'chart' },
+    { to: '/app/patterns', label: 'Company patterns', icon: 'shield' },
   ],
   Routes: AdminRoutes,
 };

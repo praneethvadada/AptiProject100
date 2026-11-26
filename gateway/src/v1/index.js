@@ -35,6 +35,19 @@ async function must(service, path, opts) {
   return r.json;
 }
 
+// A call made for the signed-in student. The services trust these headers only because they are reachable from the gateway alone.
+// Their errors look like { error: message, code }; they are turned into the web app's { error: code, message }.
+async function asUser(user, service, path, { method = 'GET', body } = {}) {
+  const r = await fetch(urlOf(service) + path, {
+    method, signal: AbortSignal.timeout(12000),
+    headers: { 'x-user-id': user.id, 'x-user-role': user.role, ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+  const json = await r.json().catch(() => null);
+  if (!r.ok) throw new V1Error(r.status, String(json?.code ?? 'internal_error').toLowerCase(), json?.error ?? 'Something went wrong. Please try again.');
+  return json;
+}
+
 const parseCookies = (req) => Object.fromEntries((req.headers.cookie || '').split(';').map((c) => c.trim()).filter(Boolean).map((c) => { const i = c.indexOf('='); return [c.slice(0, i), decodeURIComponent(c.slice(i + 1))]; }));
 function setAuthCookies(res, t) {
   const base = { httpOnly: true, secure: COOKIE_SECURE, sameSite: 'lax', path: '/' };
@@ -268,22 +281,221 @@ router.post('/access/grants/:id/notice-seen', authed, h(async (req, res) => {
 const topicList = () => must('content', '/internal/v1/topics');
 const lessonOf = (id) => must('content', `/internal/v1/topics/${encodeURIComponent(id)}`);
 
+// Locks (R-05): which topics wait for their prerequisites, and which a trainer opened early. The list and roadmap always say so; lessons are
+// only refused when V1_ENFORCE_LOCKS=true. Practice itself (below) always refuses a locked topic.
+const ENFORCE_LOCKS = process.env.V1_ENFORCE_LOCKS === 'true';
+const locksOf = (userId) => must('analyticsprogress', `/internal/v1/locks/${userId}`).catch((e) => { console.warn(`[v1] locks unavailable: ${e.message}`); return { topics: {} }; });
+
 router.get('/content/topics', authed, h(async (req, res) => {
   requireConsent(await person(req.user.id));
-  const [topics, st] = await Promise.all([topicList(), must('analyticsprogress', `/internal/v1/state/${req.user.id}`)]);
+  const [topics, st, locks] = await Promise.all([topicList(), must('analyticsprogress', `/internal/v1/state/${req.user.id}`), locksOf(req.user.id)]);
   const mine = new Map(st.progress.map((p) => [p.topicId, p]));
   const started = new Set(st.started);
   res.json(topics.map((t) => {
     const p = mine.get(t.id);
+    const lk = locks.topics[t.id];
     return { id: t.id, name: t.name, track: t.track, week: t.week, lessonStatus: t.lessonStatus, startedByMe: started.has(t.id),
+      locked: !!lk?.locked, lock: lk ? { needs: lk.needs.map((n) => ({ id: n.slug, name: n.name, status: n.status })), openedEarly: lk.openedEarly ? { reason: lk.openedEarly.reason } : null } : null,
       chunksRead: p ? (p.completed ? t.chunksTotal : Math.min(t.chunksTotal, p.lastChunkOrder + 1)) : 0, chunksTotal: t.chunksTotal };
   }));
+}));
+
+// The roadmap (LP-10): every topic with its track, week, what it needs and opens, the student's level in it, and why it is locked.
+// Level = mastery from practice (analytics); a topic whose lesson was opened counts as Learning.
+router.get('/roadmap', authed, h(async (req, res) => {
+  requireConsent(await person(req.user.id));
+  const [rm, locks, st, counts] = await Promise.all([must('content', '/internal/v1/roadmap'), locksOf(req.user.id), must('analyticsprogress', `/internal/v1/state/${req.user.id}`), questionCounts()]);
+  const started = new Set(st.started);
+  const trackName = new Map(rm.tracks.map((t) => [t.code, t.name]));
+  const opens = new Map();
+  for (const t of rm.topics) for (const p of t.prerequisites) opens.set(p, [...(opens.get(p) ?? []), t.slug]);
+  const topics = rm.topics.map((t) => {
+    let status = locks.statuses?.[t.slug] ?? 'not_started';
+    const reading = status === 'not_started' && started.has(t.slug);   // opened its lesson here: Learning, and a started topic is never locked
+    if (reading) status = 'learning';
+    const lk = locks.topics?.[t.slug];
+    const locked = !!lk?.locked && !reading;
+    return {
+      id: t.slug, code: t.code, name: t.name, track: trackName.get(t.trackCode) ?? t.trackCode, trackCode: t.trackCode, week: t.week, position: t.position,
+      targetSeconds: t.drill ? null : t.targetSeconds, fluencyTarget: t.fluencyTarget ?? null, lessonStatus: t.status === 'ready' ? 'published' : 'in_preparation', status,
+      locked, lock: lk && (locked || lk.openedEarly) ? { needs: lk.needs.map((n) => ({ id: n.slug, code: n.code, name: n.name, status: n.status })), openedEarly: lk.openedEarly ? { reason: lk.openedEarly.reason } : null } : null,
+      prerequisites: t.prerequisites, opens: opens.get(t.slug) ?? [], questionCount: counts.get(t.slug)?.questionCount ?? 0,
+    };
+  });
+  const count = (f) => topics.filter(f).length;
+  res.json({
+    requiredLevel: locks.requiredLevel ?? 'practised',
+    tracks: rm.tracks.map((t) => ({ code: t.code, name: t.name, total: count((x) => x.trackCode === t.code), practised: count((x) => x.trackCode === t.code && ['practised', 'mastered', 'retained'].includes(x.status)) })),
+    phases: rm.phases,
+    summary: { total: topics.length, notStarted: count((x) => x.status === 'not_started' && !x.locked), locked: count((x) => x.locked), learning: count((x) => x.status === 'learning'),
+      practised: count((x) => x.status === 'practised'), mastered: count((x) => x.status === 'mastered'), retained: count((x) => x.status === 'retained') },
+    topics,
+  });
+}));
+
+// ---- practice (R-11, PC-01..05) ----
+const questionCounts = () => must('quizpractice', '/internal/practice/summary').then((r) => new Map(r.topics.map((t) => [t.topicSlug, t])))
+  .catch((e) => { console.warn(`[v1] practice counts unavailable: ${e.message}`); return new Map(); });
+const topicOf = async (id) => {
+  const r = await call('content', `/internal/topics/${encodeURIComponent(id)}`);
+  if (r.status === 404) throw new V1Error(404, 'topic_not_found', 'We could not find that topic. It may have moved.');
+  if (!r.ok) throw new V1Error(503, 'internal_error', 'Topics are not available just now. Please try again shortly.');
+  return r.json.topic;
+};
+// kind: one topic (the default), today's mixed review, the mistakes that are due, or the contrast set of a remedial lesson.
+// A short topic session (count) is the lesson's quick check (LN-07).
+const Start = z.preprocess((v) => (v && typeof v === 'object' && !v.kind ? { ...v, kind: 'topic' } : v), z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('topic'), topicId: z.string().min(1).max(80), level: z.number().int().min(1).max(3).nullable().optional(), count: z.number().int().min(1).max(10).optional() }),
+  z.object({ kind: z.literal('review') }),
+  z.object({ kind: z.literal('mistakes') }),
+  z.object({ kind: z.literal('contrast'), remedialId: z.string().uuid() }),
+]));
+const SESSION_NAMES = { review: 'Mixed review', mistakes: 'My mistakes', contrast: 'Contrast set' };
+const mixed = (kind) => ({ id: 'mixed', code: null, name: SESSION_NAMES[kind] ?? 'Practice' });
+// Topic id -> { id, code, name }, for lists that span several topics.
+async function topicNames() {
+  const rm = await must('content', '/internal/v1/roadmap');
+  const map = new Map(rm.topics.map((t) => [t.slug, { id: t.slug, code: t.code, name: t.name }]));
+  return (slug) => map.get(slug) ?? { id: slug, code: null, name: slug };
+}
+const Answer = z.object({ questionId: z.string().uuid(), optionKey: z.enum(['A', 'B', 'C', 'D', 'E']), sure: z.boolean(), seconds: z.number().int().min(0).max(3600) });
+const sessionId = (req) => encodeURIComponent(req.params.sid);
+
+// What a student sees before practising a topic: where they are, what Practised needs, their pace and how many questions there are.
+router.get('/practice/topics/:id', authed, h(async (req, res) => {
+  requireConsent(await person(req.user.id));
+  const t = await topicOf(req.params.id);
+  const [p, counts] = await Promise.all([asUser(req.user, 'analyticsprogress', `/progress/topics/${encodeURIComponent(t.slug)}`), questionCounts()]);
+  const c = counts.get(t.slug);
+  res.json({
+    id: t.slug, code: t.code ?? null, name: t.name, track: t.subject, week: t.week, lessonStatus: t.status === 'ready' ? 'published' : 'in_preparation',
+    targetSeconds: t.drill ? null : t.targetSeconds, status: p.status, locked: p.locked,
+    lock: p.lock ? { needs: p.lock.needs.map((n) => ({ id: n.slug, code: n.code, name: n.name, status: n.status })), openedEarly: p.lock.openedEarly ? { reason: p.lock.openedEarly.reason } : null } : null,
+    requirement: p.requirement, masteredRequirement: p.masteredRequirement, answered: p.answered, recentAccuracyPercent: p.recentAccuracyPercent, recentWindow: p.recentWindow,
+    pace: { stage: p.pace.stage, label: p.pace.label, limitSeconds: p.pace.stage === 'learning' ? null : p.pace.limitSeconds, toNext: p.pace.toNext },
+    questions: { total: c?.questionCount ?? 0, easy: c?.easy ?? 0, medium: c?.medium ?? 0, hard: c?.hard ?? 0 },
+  });
+}));
+
+router.post('/practice/sessions', authed, h(async (req, res) => {
+  requireConsent(await person(req.user.id));
+  const b = parse(Start, req.body);
+  const body = b.kind === 'topic' ? { kind: 'topic', topicSlug: b.topicId, level: b.level ?? null, ...(b.count ? { count: b.count } : {}) } : b;
+  res.status(201).json(await asUser(req.user, 'quizpractice', '/practice/sessions', { method: 'POST', body }));
+}));
+
+router.get('/practice/sessions/:sid', authed, h(async (req, res) => {
+  requireConsent(await person(req.user.id));
+  const s = await asUser(req.user, 'quizpractice', `/practice/sessions/${sessionId(req)}`);
+  if (s.session.kind !== 'topic') {
+    const name = await topicNames();
+    return res.json({ ...s, topic: mixed(s.session.kind), questions: s.questions.map((q) => ({ ...q, topic: name(q.topicSlug) })) });
+  }
+  const t = await topicOf(s.session.topicSlug);
+  res.json({ ...s, topic: { id: t.slug, code: t.code ?? null, name: t.name } });
+}));
+
+router.post('/practice/sessions/:sid/answers', authed, h(async (req, res) => {
+  requireConsent(await person(req.user.id));
+  const b = parse(Answer, req.body);
+  res.json(await asUser(req.user, 'quizpractice', `/practice/sessions/${sessionId(req)}/answer`, { method: 'POST', body: b }));
+}));
+
+// Results with the topics named. If the names cannot be fetched the results are still given.
+async function resultView(r) {
+  const name = await topicNames().catch(() => (slug) => ({ id: slug, code: null, name: slug }));
+  const topics = (r.topics ?? []).map((x) => ({ ...x, topic: name(x.slug) }));
+  return { ...r, topics, topic: r.topicSlug === 'mixed' ? mixed(r.kind) : name(r.topicSlug) };
+}
+
+router.post('/practice/sessions/:sid/finish', authed, h(async (req, res) => {
+  requireConsent(await person(req.user.id));
+  res.json(await resultView(await asUser(req.user, 'quizpractice', `/practice/sessions/${sessionId(req)}/complete`, { method: 'POST', body: {} })));
+}));
+
+router.get('/practice/sessions/:sid/results', authed, h(async (req, res) => {
+  requireConsent(await person(req.user.id));
+  res.json(await resultView(await asUser(req.user, 'quizpractice', `/practice/sessions/${sessionId(req)}/results`)));
+}));
+
+// ---- review (R-12, R-13; LP-08/09, PC-06, MC-04) ----
+// Everything waiting for the student: topics due for spaced review, mistakes due, and remedial lessons.
+router.get('/review', authed, h(async (req, res) => {
+  requireConsent(await person(req.user.id));
+  const [reviews, summary, counts, name] = await Promise.all([
+    must('analyticsprogress', `/internal/v1/reviews/${req.user.id}`), asUser(req.user, 'quizpractice', '/practice/review-summary'), questionCounts(), topicNames()]);
+  const view = (x) => ({ topic: name(x.topicSlug), status: x.status, dueOn: x.dueOn, lastPassed: x.lastPassed, reviewsDone: x.reviewsDone, hasQuestions: (counts.get(x.topicSlug)?.questionCount ?? 0) > 0 });
+  res.json({
+    today: reviews.today, due: reviews.due.map(view), upcoming: reviews.upcoming.slice(0, 10).map(view),
+    mixTopics: reviews.mix.filter((slug) => counts.get(slug)?.questionCount).length,
+    mistakes: summary.mistakes, remedials: summary.remedials.map(({ topicSlug, ...r }) => ({ ...r, topic: name(topicSlug) })),
+  });
+}));
+
+router.get('/practice/mistakes', authed, h(async (req, res) => {
+  requireConsent(await person(req.user.id));
+  const [r, name] = await Promise.all([asUser(req.user, 'quizpractice', '/practice/mistakes'), topicNames()]);
+  res.json({ steps: r.steps, mistakes: r.mistakes.map(({ topicSlug, ...m }) => ({ ...m, topic: name(topicSlug) })) });
+}));
+
+router.get('/practice/remedials/:id', authed, h(async (req, res) => {
+  requireConsent(await person(req.user.id));
+  const [r, name] = await Promise.all([asUser(req.user, 'quizpractice', `/practice/remedials/${encodeURIComponent(req.params.id)}`), topicNames()]);
+  const { topicSlug, ...rest } = r;
+  res.json({ ...rest, topic: name(topicSlug) });
+}));
+
+// ---- baseline test (R-06; BT-01, BT-02, BT-04) ----
+// One test per student. The assessment service keeps the clock and the answers; the app sends them as they are given.
+const Device = z.object({ deviceId: z.string().min(8).max(64) });
+const Save = Device.extend({
+  stage: z.number().int().min(1).max(2),
+  changes: z.array(z.object({ questionId: z.string().uuid(), optionKey: z.enum(['A', 'B', 'C', 'D', 'E']).nullable(), flagged: z.boolean(), seconds: z.number().int().min(0).max(7200), at: z.number().int().positive() })).max(120),
+});
+const baseline = (method, path, schema, to = () => path) => router[method](path, authed, h(async (req, res) => {
+  requireConsent(await person(req.user.id));
+  const body = schema ? parse(schema, req.body) : undefined;
+  res.json(await asUser(req.user, 'assessment', to(req), { method: method.toUpperCase(), body }));
+}));
+baseline('get', '/baseline');
+baseline('post', '/baseline/start', Device);
+baseline('get', '/baseline/attempt', null, (req) => `/baseline/attempt${req.query.deviceId ? `?deviceId=${encodeURIComponent(String(req.query.deviceId))}` : ''}`);
+baseline('post', '/baseline/take', Device);
+baseline('put', '/baseline/answers', Save);
+baseline('post', '/baseline/parts/:stage/start', Device, (req) => `/baseline/parts/${Number(req.params.stage)}/start`);
+baseline('post', '/baseline/parts/:stage/submit', Device, (req) => `/baseline/parts/${Number(req.params.stage)}/submit`);
+baseline('get', '/baseline/result');
+
+// ---- placement and study plan (R-07; BT-03, LP-04/05, FD-04) ----
+const named = (name) => ({ slug, ...rest }) => ({ ...name(slug), ...rest });
+async function planView(view) {
+  if (!view.built) return view;
+  const name = await topicNames();
+  return { ...view, weeks: view.weeks.map((w) => ({ ...w, topics: w.topics.map(named(name)) })), testedOut: view.testedOut.map(named(name)) };
+}
+router.get('/placement', authed, h(async (req, res) => {
+  requireConsent(await person(req.user.id));
+  const [r, name] = await Promise.all([asUser(req.user, 'analyticsprogress', '/placement'), topicNames()]);
+  res.json({ ...r, clusters: r.clusters.map((k) => ({ ...k, topics: k.topics.map((slug) => name(slug)) })) });
+}));
+router.get('/plan', authed, h(async (req, res) => {
+  requireConsent(await person(req.user.id));
+  res.json(await planView(await asUser(req.user, 'analyticsprogress', '/plan')));
+}));
+router.post('/plan', authed, h(async (req, res) => {
+  requireConsent(await person(req.user.id));
+  const b = parse(z.object({ skipFoundations: z.boolean().default(false) }), req.body ?? {});
+  res.json(await planView(await asUser(req.user, 'analyticsprogress', '/plan', { method: 'POST', body: b })));
 }));
 
 router.get('/content/topics/:id/lesson', authed, h(async (req, res) => {
   const p = await person(req.user.id);
   requireConsent(p);
   const lesson = await lessonOf(req.params.id);
+  if (ENFORCE_LOCKS) {
+    const lk = (await locksOf(req.user.id)).topics[req.params.id];
+    if (lk?.locked) throw new V1Error(423, 'topic_locked', `${lesson.topicName} opens after you practise ${lk.needs.map((n) => n.name).join(' and ')}.`);
+  }
   const st = await must('analyticsprogress', `/internal/v1/state/${req.user.id}/${encodeURIComponent(req.params.id)}`);
   const f = featuresOf(p);
   if (lesson.status === 'published' && !st.started && f.topicsPerWeek !== null) {

@@ -301,6 +301,11 @@ router.post('/admin/users/:id/reset-password', asyncHandler(async (req, res) => 
   await tx(async (db) => {
     await db.query('UPDATE users SET password_hash = $2, must_change_password = true, updated_at = now() WHERE id = $1', [cur.id, hash]);
     await db.query('UPDATE refresh_tokens SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL', [cur.id]);
+    // A new password lifts any pause from wrong tries, for both ways of signing in (email, or college and roll number).
+    await db.query(
+      `DELETE FROM login_failures WHERE account IN (
+         SELECT lower(u.email) FROM users u WHERE u.id = $1 AND u.email IS NOT NULL
+         UNION SELECT lower(ms.college_id::text || ':' || ms.roll_number) FROM users u JOIN master_students ms ON ms.id = u.master_student_id WHERE u.id = $1)`, [cur.id]);
   });
   res.json({ message: 'Password reset. The user must change it at next login.', ...(temporaryPassword ? { temporaryPassword } : {}) });
 }));

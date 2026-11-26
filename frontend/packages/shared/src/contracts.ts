@@ -130,6 +130,169 @@ export const TopicCard = z.object({
 });
 export type TopicCard = z.infer<typeof TopicCard>;
 
+// ---------- Roadmap (LP-10) ----------
+export const LEVELS = ['not_started', 'learning', 'practised', 'mastered', 'retained'] as const;
+export const Level = z.enum(LEVELS);
+export type Level = z.infer<typeof Level>;
+
+export const RoadmapNeed = z.object({ id: z.string(), code: z.string().nullable(), name: z.string(), status: Level });
+export const RoadmapTopic = z.object({
+  id: z.string(),
+  code: z.string().nullable(),
+  name: z.string(),
+  track: z.string(),
+  trackCode: z.string(),
+  week: z.number(),
+  position: z.number(),
+  /** Seconds per question at test pace; null for a Foundations drill. */
+  targetSeconds: z.number().nullable(),
+  fluencyTarget: z.string().nullable(),
+  lessonStatus: z.enum(['published', 'in_preparation']),
+  /** The learner's level in this topic. A locked topic is always not_started. */
+  status: Level,
+  locked: z.boolean(),
+  /** For a locked topic: what it still needs. For one a trainer opened early: why. Otherwise null. */
+  lock: z.object({ needs: z.array(RoadmapNeed), openedEarly: z.object({ reason: z.string() }).nullable() }).nullable(),
+  prerequisites: z.array(z.string()),
+  opens: z.array(z.string()),
+  /** How many practice questions the topic has; 0 means practice is not ready yet. */
+  questionCount: z.number(),
+});
+export type RoadmapTopic = z.infer<typeof RoadmapTopic>;
+
+export const RoadmapView = z.object({
+  /** The level the prerequisites must reach before a topic opens. */
+  requiredLevel: z.enum(['practised', 'mastered']),
+  tracks: z.array(z.object({ code: z.string(), name: z.string(), total: z.number(), practised: z.number() })),
+  phases: z.array(z.object({ position: z.number(), name: z.string(), fromWeek: z.number(), toWeek: z.number() })),
+  summary: z.object({ total: z.number(), notStarted: z.number(), locked: z.number(), learning: z.number(), practised: z.number(), mastered: z.number(), retained: z.number() }),
+  topics: z.array(RoadmapTopic),
+});
+export type RoadmapView = z.infer<typeof RoadmapView>;
+
+// ---------- Practice (PC-01..05) ----------
+export const PACE_STAGES = ['learning', 'steady', 'test', 'exam_ready'] as const;
+export const PaceStage = z.enum(PACE_STAGES);
+export type PaceStage = z.infer<typeof PaceStage>;
+export const OptionKey = z.enum(['A', 'B', 'C', 'D', 'E']);
+export type OptionKey = z.infer<typeof OptionKey>;
+
+export const PracticeTopic = z.object({
+  id: z.string(), code: z.string().nullable(), name: z.string(), track: z.string(), week: z.number(),
+  lessonStatus: z.enum(['published', 'in_preparation']),
+  targetSeconds: z.number().nullable(),
+  status: Level,
+  locked: z.boolean(),
+  lock: RoadmapTopic.shape.lock,
+  /** What Practised and Mastered need, in words. */
+  requirement: z.string(),
+  masteredRequirement: z.string(),
+  answered: z.number(), recentAccuracyPercent: z.number(), recentWindow: z.number(),
+  pace: z.object({
+    stage: PaceStage, label: z.string(),
+    /** Seconds allowed per question; null on the Learning stage, which has no timer. */
+    limitSeconds: z.number().nullable(),
+    toNext: z.object({ next: PaceStage.nullable(), answered: z.number(), needed: z.number(), accuracyPercent: z.number(), accuracyNeededPercent: z.number() }),
+  }),
+  questions: z.object({ total: z.number(), easy: z.number(), medium: z.number(), hard: z.number() }),
+});
+export type PracticeTopic = z.infer<typeof PracticeTopic>;
+
+const TopicRef = z.object({ id: z.string(), code: z.string().nullable(), name: z.string() });
+/** One topic; today's mixed review; the mistakes that are due; or the contrast set of a remedial lesson. */
+export const SESSION_KINDS = ['topic', 'review', 'mistakes', 'contrast'] as const;
+export const SessionKind = z.enum(SESSION_KINDS);
+export type SessionKind = z.infer<typeof SessionKind>;
+
+export const PracticeQuestion = z.object({
+  id: z.string(), no: z.number(), stem: z.string(), level: z.number(), hint: z.string().nullable(),
+  /** Seconds allowed for this question; null means no timer. */
+  limitSeconds: z.number().nullable(),
+  topicSlug: z.string(),
+  /** Named for sessions that span several topics. */
+  topic: TopicRef.optional(),
+  options: z.array(z.object({ key: OptionKey, text: z.string() })),
+});
+export type PracticeQuestion = z.infer<typeof PracticeQuestion>;
+
+export const PracticeSession = z.object({
+  session: z.object({ id: z.string(), kind: SessionKind, topicSlug: z.string(), pace: PaceStage, targetSeconds: z.number(), limitSeconds: z.number(), total: z.number(), completed: z.boolean() }),
+  questions: z.array(PracticeQuestion),
+  answers: z.array(z.object({ questionId: z.string(), optionKey: OptionKey, correct: z.boolean(), sure: z.boolean(), seconds: z.number() })),
+  /** For a session over several topics: id "mixed" and the session's name. */
+  topic: TopicRef,
+});
+export type PracticeSession = z.infer<typeof PracticeSession>;
+
+/** A remedial lesson opened (the same mistake repeated) or cleared (answered right several times in a row). */
+export const RemedialEvent = z.object({ type: z.enum(['opened', 'cleared']), id: z.string(), code: z.string(), title: z.string() });
+export type RemedialEvent = z.infer<typeof RemedialEvent>;
+
+export const AnswerFeedback = z.object({
+  correct: z.boolean(), correctKey: OptionKey, chosenKey: OptionKey,
+  mistake: z.object({ code: z.string(), title: z.string().nullish(), why: z.string().nullish() }).nullable(),
+  solution: z.string().nullable(), shortcut: z.string().nullable(),
+  answered: z.number(), total: z.number(), overTime: z.boolean(),
+  remedials: z.array(RemedialEvent),
+});
+export type AnswerFeedback = z.infer<typeof AnswerFeedback>;
+
+/** What one topic's progress did after a session. */
+export const ProgressChange = z.object({
+  before: Level, after: Level, newStatus: Level.nullable(), accuracyPercent: z.number(), window: z.number(), answeredTotal: z.number(), requirement: z.string(),
+  topicsOpened: z.array(z.object({ slug: z.string(), name: z.string() })),
+  retention: z.object({ passedDay: z.number() }).nullish(),
+  paceChange: z.object({ from: PaceStage, to: PaceStage, label: z.string() }).nullish(),
+  /** Set when the session was the topic's spaced review. A failed one moves a mastered topic back to Practised. */
+  review: z.object({ passed: z.boolean(), nextOn: z.string(), dropped: z.boolean() }).nullish(),
+});
+export type ProgressChange = z.infer<typeof ProgressChange>;
+
+export const PracticeResult = z.object({
+  sessionId: z.string(), kind: SessionKind, topicSlug: z.string(), pace: PaceStage,
+  correct: z.number(), total: z.number(), answered: z.number(), minutes: z.number(), medianSeconds: z.number(), limitSeconds: z.number(), targetSeconds: z.number(),
+  sureWrong: z.array(z.object({ questionNo: z.number(), mistake: z.string() })),
+  /** The topic's progress for a one-topic session; null otherwise (see `topics`). */
+  progress: ProgressChange.nullable(),
+  topics: z.array(z.object({ slug: z.string(), correct: z.number(), answered: z.number(), progress: ProgressChange, topic: TopicRef })),
+  remedials: z.array(RemedialEvent),
+  topic: TopicRef,
+});
+export type PracticeResult = z.infer<typeof PracticeResult>;
+
+// ---------- Review (LP-08/09, PC-06, MC-04) ----------
+export const ReviewItem = z.object({ topic: TopicRef, status: Level, dueOn: z.string(), lastPassed: z.boolean().nullable(), reviewsDone: z.number(), hasQuestions: z.boolean() });
+export type ReviewItem = z.infer<typeof ReviewItem>;
+
+export const ReviewView = z.object({
+  /** Today's date in India (YYYY-MM-DD); due dates are compared with it. */
+  today: z.string(),
+  due: z.array(ReviewItem),
+  upcoming: z.array(ReviewItem),
+  /** How many mastered topics are available for mixed practice. */
+  mixTopics: z.number(),
+  mistakes: z.object({ open: z.number(), due: z.number(), nextDueOn: z.string().nullable() }),
+  remedials: z.array(z.object({ id: z.string(), code: z.string(), title: z.string(), topic: TopicRef, streak: z.number(), need: z.number(), openedAt: z.string() })),
+});
+export type ReviewView = z.infer<typeof ReviewView>;
+
+export const MistakeBook = z.object({
+  /** How many spaced passes take a question out of the book. */
+  steps: z.number(),
+  mistakes: z.array(z.object({
+    questionId: z.string(), stem: z.string(), topic: TopicRef, code: z.string().nullable(), mistake: z.string().nullable(),
+    timesWrong: z.number(), dueOn: z.string(), due: z.boolean(), step: z.number(), lastWrongAt: z.string(),
+  })),
+});
+export type MistakeBook = z.infer<typeof MistakeBook>;
+
+export const RemedialLesson = z.object({
+  id: z.string(), code: z.string(), title: z.string(), description: z.string().nullable(), example: z.string().nullable(), lesson: z.string().nullable(),
+  topic: TopicRef, status: z.enum(['open', 'cleared']), streak: z.number(), need: z.number(),
+  yourQuestions: z.array(z.object({ stem: z.string(), yourAnswer: z.string().nullish(), rightAnswer: z.string().nullish(), why: z.string().nullable(), solution: z.string().nullable(), shortcut: z.string().nullable() })),
+});
+export type RemedialLesson = z.infer<typeof RemedialLesson>;
+
 export const LessonChunk = z.object({
   id: z.string(),
   order: z.number(),
@@ -139,6 +302,14 @@ export const LessonChunk = z.object({
   formula: z.string().nullable(),
   /** For worked examples with one step left to the learner, and for quick checks. */
   blank: z.object({ prompt: z.string(), answer: z.string(), after: z.string().nullable(), why: z.string().nullable() }).nullable(),
+  /** A picture that explains the idea, always with its description in words (LN-06). */
+  diagram: z.object({ src: z.string(), alt: z.string() }).nullish(),
+  /** Questions to answer from memory after two or three chunks (LN-02). */
+  recall: z.array(z.object({ question: z.string(), answer: z.string() })).nullish(),
+  /** The topic's formula card: each formula is recalled before it is shown (LN-03). */
+  formulas: z.array(z.object({ tex: z.string(), meaning: z.string(), example: z.string() })).nullish(),
+  /** A solved example used in three stages: read it, fill one step, solve it alone (LN-04, LN-05). */
+  example: z.object({ problem: z.string(), steps: z.array(z.string()), fadeStep: z.number(), fadeAnswer: z.string().nullable(), whyPrompt: z.string().nullable(), shortcut: z.string().nullable() }).nullish(),
 });
 export type LessonChunk = z.infer<typeof LessonChunk>;
 
@@ -174,3 +345,88 @@ export const EnquiryRequest = z.object({
   website: z.string().max(0).optional(), // honeypot: real people leave it empty
 });
 export type EnquiryRequest = z.infer<typeof EnquiryRequest>;
+
+// ---------- Baseline test (R-06; BT-01, BT-02, BT-04) ----------
+export const TestPartPlan = z.object({ stage: z.number(), title: z.string(), questions: z.number(), minutes: z.number() });
+export const BaselineStatus = z.object({
+  /** not_ready: there are not enough questions yet. between_parts: a part is done and the next waits to be started. */
+  state: z.enum(['not_ready', 'not_started', 'in_progress', 'between_parts', 'finished']),
+  plan: z.object({ questions: z.number(), minutes: z.number(), parts: z.array(TestPartPlan), sections: z.array(z.object({ key: z.string(), name: z.string(), questions: z.number(), minutes: z.number() })) }),
+  serverNow: z.string(), stage: z.number().nullable(), deadlineAt: z.string().nullable(), percent: z.number().nullable(), finishedAt: z.string().nullable(),
+});
+export type BaselineStatus = z.infer<typeof BaselineStatus>;
+
+export const TestQuestion = z.object({
+  id: z.string(), no: z.number(), section: z.string(), sectionName: z.string(), stem: z.string(),
+  options: z.array(z.object({ key: OptionKey, text: z.string() })),
+  /** A passage or data table the question is about. */
+  context: z.object({ title: z.string().optional(), text: z.string().optional(), table: z.object({ head: z.array(z.string()), rows: z.array(z.array(z.string())) }).optional() }).nullable(),
+});
+export type TestQuestion = z.infer<typeof TestQuestion>;
+
+export const TestAnswer = z.object({ questionId: z.string(), optionKey: OptionKey.nullable(), flagged: z.boolean(), seconds: z.number() });
+export type TestAnswer = z.infer<typeof TestAnswer>;
+/** One saved change. `at` is when it was made by the server's clock (milliseconds): the latest wins. */
+export type TestChange = TestAnswer & { at: number };
+
+export const TestView = z.object({
+  id: z.string(), status: z.enum(['in_progress', 'between_parts', 'finished']), serverNow: z.string(), parts: z.number(), otherDevice: z.boolean(),
+  part: z.object({ stage: z.number(), title: z.string(), startedAt: z.string(), deadlineAt: z.string(), secondsAllowed: z.number(), questions: z.array(TestQuestion), answers: z.array(TestAnswer) }).nullable(),
+  next: TestPartPlan.nullable(),
+  closed: z.object({ stage: z.number(), byTime: z.boolean() }).nullable(),
+});
+export type TestView = z.infer<typeof TestView>;
+
+export const TestSaveReply = z.object({ serverNow: z.string(), saved: z.array(z.string()), rejected: z.array(z.object({ questionId: z.string(), reason: z.string() })), partClosed: z.boolean() });
+export type TestSaveReply = z.infer<typeof TestSaveReply>;
+
+export const BaselineResult = z.object({
+  score: z.object({ correct: z.number(), total: z.number(), answered: z.number(), percent: z.number() }),
+  minutes: z.number(), allowedMinutes: z.number(), timedOutParts: z.array(z.number()), finishedAt: z.string(),
+  sections: z.array(z.object({
+    key: z.string(), name: z.string(), total: z.number(), answered: z.number(), correct: z.number(), percent: z.number(),
+    withinTarget: z.number(), withinTargetPercent: z.number(), medianSeconds: z.number().nullable(), targetSeconds: z.number().nullable(), slow: z.boolean(),
+  })),
+});
+export type BaselineResult = z.infer<typeof BaselineResult>;
+
+// ---------- Placement and study plan (R-07; BT-03, LP-04/05, FD-04) ----------
+export const PLACEMENT_MODES = ['test_out', 'quick_review', 'full'] as const;
+export const PlacementMode = z.enum(PLACEMENT_MODES);
+export type PlacementMode = z.infer<typeof PlacementMode>;
+
+const PlanTopicRef = z.object({ id: z.string(), code: z.string().nullable(), name: z.string() });
+
+export const Placement = z.object({
+  /** True once the plan has been built; the decisions are then fixed. */
+  built: z.boolean(),
+  skipFoundations: z.boolean(),
+  foundations: z.object({ eligible: z.boolean(), withinPercent: z.number() }),
+  counts: z.object({ test_out: z.number(), quick_review: z.number(), full: z.number() }),
+  areas: z.array(z.object({
+    key: z.string(), name: z.string(), total: z.number(), answered: z.number(), percent: z.number(), withinPercent: z.number(), slow: z.boolean(),
+    mode: PlacementMode, counts: z.object({ test_out: z.number(), quick_review: z.number(), full: z.number() }),
+  })),
+  clusters: z.array(z.object({
+    key: z.string(), section: z.string(), name: z.string(), asked: z.number(), correct: z.number(), within: z.number(),
+    mode: PlacementMode, reason: z.enum(['strong', 'slow', 'unsteady', 'few_questions', 'weak', 'not_asked']), topics: z.array(PlanTopicRef),
+  })),
+});
+export type Placement = z.infer<typeof Placement>;
+
+export const PlanTopic = PlanTopicRef.extend({ status: Level, locked: z.boolean() });
+export type PlanTopic = z.infer<typeof PlanTopic>;
+
+export const StudyPlan = z.discriminatedUnion('built', [
+  z.object({ built: z.literal(false) }),
+  z.object({
+    built: z.literal(true), builtAt: z.string(), startDate: z.string(), today: z.string(), currentWeek: z.number(), totalWeeks: z.number(), hoursPerWeek: z.number(),
+    /** The heaviest week needs more than the batch's hours allow; hoursNeeded says how many it would take. */
+    tooTight: z.boolean(), hoursNeeded: z.number().nullable(), batchName: z.string().nullable(),
+    weeks: z.array(z.object({ week: z.number(), minutes: z.number(), topics: z.array(PlanTopic.extend({ mode: PlacementMode })) })),
+    testedOut: z.array(PlanTopic.extend({ testedOut: z.boolean() })),
+    summary: z.object({ topics: z.number(), mastered: z.number(), planned: z.number(), behind: z.number() }),
+  }),
+]);
+export type StudyPlan = z.infer<typeof StudyPlan>;
+

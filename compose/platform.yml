@@ -55,6 +55,7 @@ services:
       DB_PASSWORD: ${DB_PASSWORD:-postgres}
       DB_NAME: content_db
       INTERNAL_KEY: ${INTERNAL_KEY:-dev-internal-key}
+      AUTH_URL: http://auth-service:4001
     networks: [private]
     depends_on:
       content-service-db: {condition: service_healthy}
@@ -83,6 +84,11 @@ services:
       DB_USER: ${DB_USER:-postgres}
       DB_PASSWORD: ${DB_PASSWORD:-postgres}
       DB_NAME: author_editing_db
+      INTERNAL_KEY: ${INTERNAL_KEY:-dev-internal-key}
+      CONTENT_URL: http://content-service:4002
+      QUIZ_URL: http://quizpractice-service:4004
+      ASSESSMENT_URL: http://assessment-service:4005
+      AUTH_URL: http://auth-service:4001
     networks: [private]
     depends_on:
       author-editing-service-db: {condition: service_healthy}

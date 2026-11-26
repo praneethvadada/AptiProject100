@@ -2,19 +2,19 @@ const express = require('express');
 const helmet = require('helmet');
 const cors = require('cors');
 const morgan = require('morgan');
-const rateLimit = require('express-rate-limit');
 const { createProxyMiddleware } = require('http-proxy-middleware');
 const config = require('./config');
 const auth = require('./middleware/auth');
+const { useLimits } = require('./limits');
 
 const app = express();
 app.disable('x-powered-by');
 app.use(helmet());
 app.use(cors({ origin: config.corsOrigins.includes('*') ? true : config.corsOrigins }));
+// The log shows the visitor's address (not the web app server that passed the request on).
+morgan.token('remote-addr', (req) => req.clientIp || req.socket.remoteAddress);
 app.use(morgan('combined'));
-app.use(rateLimit({ windowMs: 60_000, limit: 300, standardHeaders: true, legacyHeaders: false }));
-// Stricter limit on credential endpoints (brute force / signup abuse).
-app.use(['/api/auth/login', '/api/auth/signup', '/api/auth/otp', '/api/auth/learners/register', '/api/auth/enquiries', /^\/api\/auth\/guardian\/consent\/[^/]+\/(otp|respond)$/], rateLimit({ windowMs: 15 * 60_000, limit: Number(process.env.AUTH_RATE_LIMIT || 50), standardHeaders: true, legacyHeaders: false, message: { error: 'Too many attempts, try again later' } }));
+useLimits(app); // per person when signed in, per address otherwise (src/limits.js)
 // NOTE: no body parser here; request bodies are streamed straight to the services.
 
 // ---- Gateway's own health ----

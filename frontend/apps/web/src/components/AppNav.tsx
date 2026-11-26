@@ -7,6 +7,8 @@ import { cls } from './ui';
 const ITEMS: { href: string; label: string; icon: IconName }[] = [
   { href: '/home', label: 'Home', icon: 'home' },
   { href: '/learn', label: 'Lessons', icon: 'book' },
+  { href: '/roadmap', label: 'Roadmap', icon: 'map' },
+  { href: '/review', label: 'Review', icon: 'refresh' },
   { href: '/account', label: 'Account', icon: 'user' },
 ];
 
@@ -17,7 +19,7 @@ export function AppNav({ variant }: { variant: 'tabs' | 'side' }) {
   if (variant === 'tabs') {
     return (
       <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-white pb-[env(safe-area-inset-bottom)] md:hidden">
-        <ul className="m-0 grid list-none grid-cols-3 p-0">
+        <ul className="m-0 grid list-none grid-cols-5 p-0">
           {ITEMS.map((i) => (
             <li key={i.href}>
               <Link href={i.href} aria-current={active(i.href) ? 'page' : undefined} className={cls('flex min-h-14 flex-col items-center justify-center gap-0.5 text-[12px] font-semibold no-underline', active(i.href) ? 'text-violet' : 'text-slate')}>

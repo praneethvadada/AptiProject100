@@ -1,4 +1,5 @@
 import type { NextRequest } from 'next/server';
+import { visitorHeaders } from '@/lib/visitor';
 
 /**
  * The browser calls /v1/... on this site and we pass it to the API, so sign-in cookies stay first-party.
@@ -12,8 +13,8 @@ async function proxy(req: NextRequest, ctx: { params: Promise<{ path: string[] }
   const target = `${process.env.API_URL ?? 'http://localhost:4000'}/v1/${path.map(encodeURIComponent).join('/')}${req.nextUrl.search}`;
   const headers = new Headers();
   for (const h of FORWARD_REQ) { const v = req.headers.get(h); if (v) headers.set(h, v); }
-  const ip = req.headers.get('x-forwarded-for') ?? req.headers.get('x-real-ip');
-  if (ip) headers.set('x-forwarded-for', ip);
+  // Only the headers listed above are passed on, so a browser cannot claim to be someone else: the visitor's address is added here.
+  for (const [k, v] of Object.entries(visitorHeaders(req.headers))) headers.set(k, v);
   let res: Response;
   try {
     res = await fetch(target, {

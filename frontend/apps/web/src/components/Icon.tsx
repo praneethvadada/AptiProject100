@@ -33,6 +33,7 @@ const PATHS = {
   bookmark: '<path d="M6 3h12v18l-6-4-6 4z"/>',
   spark: '<path d="M12 2v6M12 16v6M2 12h6M16 12h6M5 5l4 4M15 15l4 4M19 5l-4 4M9 15l-4 4"/>',
   pause: '<path d="M8 5v14M16 5v14"/>',
+  map: '<path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/>',
 } as const;
 
 export type IconName = keyof typeof PATHS;

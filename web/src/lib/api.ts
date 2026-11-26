@@ -81,11 +81,23 @@ export async function authed(method: string, path: string, body?: unknown, base 
   }
 }
 
+/** Downloads a file that needs a sign-in (for example an Excel template). */
+export async function authedBlob(url: string): Promise<Blob> {
+  const get = () => fetch(url, { headers: { Authorization: `Bearer ${tokenStore.get()?.accessToken ?? ''}` } }).catch(() => { throw new ApiError(0, { code: 'OFFLINE', error: 'No connection. Check your internet and try again.' }); });
+  let res = await get();
+  if (res.status === 401 && (await refresh())) res = await get();
+  if (!res.ok) throw new ApiError(res.status, await res.json().catch(() => ({})));
+  return res.blob();
+}
+
 /** Authenticated client for another service behind the gateway, e.g. svc('content').get('/topics'). */
-export const svc = (name: 'content' | 'quizpractice' | 'analyticsprogress') => {
+export const svc = (name: 'content' | 'quizpractice' | 'analyticsprogress' | 'author-editing') => {
   const base = `/api/${name}`;
   return {
     get: (path: string) => authed('GET', path, undefined, base),
     post: (path: string, body?: unknown) => authed('POST', path, body ?? {}, base),
+    patch: (path: string, body: unknown) => authed('PATCH', path, body, base),
+    put: (path: string, body: unknown) => authed('PUT', path, body, base),
+    del: (path: string, body?: unknown) => authed('DELETE', path, body, base),
   };
 };

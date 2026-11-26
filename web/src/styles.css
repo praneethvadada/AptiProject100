@@ -348,3 +348,39 @@ select.input { appearance: auto; }
 .console-foot { margin-top: 48px; padding-top: 18px; border-top: 1px solid var(--line); color: var(--muted); font-size: .88rem; text-align: center; }
 .role-card { display: flex; gap: 14px; align-items: flex-start; padding: 14px 0; border-bottom: 1px solid var(--line); } .role-card:last-child { border-bottom: 0; }
 .role-card h3 { font-family: var(--font-body); font-size: 1.05rem; margin-bottom: 2px; } .role-card p { color: var(--muted); font-size: .95rem; }
+
+/* ---- Roadmap editor and dependency map (A-10) ---- */
+.picklist { max-height: 220px; overflow: auto; border: 1.5px solid var(--field-line); border-radius: 12px; margin-top: 8px; background: #fff; }
+.pick { display: flex; gap: 10px; align-items: flex-start; padding: 8px 12px; border-bottom: 1px solid var(--line); cursor: pointer; }
+.pick:last-child { border-bottom: 0; } .pick:hover { background: var(--primary-tint); } .pick input { width: 18px; height: 18px; margin-top: 3px; accent-color: var(--primary); }
+.mapwrap { padding: 4px 0; } .mapnote { padding: 14px 18px; }
+.maphead { font-size: 12px; font-weight: 700; fill: #566079; font-family: var(--font-body); }
+.mapcode { font-size: 12px; font-weight: 700; font-family: var(--font-body); } .mapname { font-size: 12.5px; font-family: var(--font-body); }
+
+/* ---- Mastery and speed settings (A-11) ---- */
+.seth { font-size: 1.15rem; margin-bottom: 6px; }
+.setrow { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 18px; padding: 14px 0; border-bottom: 1px solid var(--line); align-items: start; }
+.setrow:last-child { border-bottom: 0; }
+.setlabel label { font-weight: 600; margin-right: 8px; } .setlabel .badge { background: var(--warn-bg); color: var(--warn-ink); }
+.setctl .sub { color: var(--muted); font-size: .88rem; margin-top: 4px; } .setctl .input { max-width: 260px; }
+@media (max-width: 720px) { .setrow { grid-template-columns: 1fr; gap: 8px; } }
+
+/* ---- Company patterns (A-12) ---- */
+.patgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; }
+.patsec { list-style: none; margin: 0; padding: 0; } .patsec li { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--line); }
+.patsec li:last-child { border-bottom: 0; }
+.secbox { border: 1.5px solid var(--line); border-radius: 14px; padding: 12px; background: #fafbff; } .secact { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+
+/* ---- Content studio (A-13..A-19) ---- */
+.qstem { font-size: 1.15rem; font-weight: 600; white-space: pre-wrap; }
+.databox { margin: 0; padding: 12px; background: #fafbff; border: 1px solid var(--line); border-radius: 12px; white-space: pre-wrap; font-family: var(--font-body); }
+.qopts { list-style: none; padding: 0; margin: 0; } .qopts li { display: flex; gap: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; margin-bottom: 8px; }
+.qopts li.right { background: var(--teal-tint); border-color: var(--teal-line); } .qopts .sub { color: var(--muted); font-size: .9rem; margin-top: 4px; }
+.optbox { border: 1.5px solid var(--line); border-radius: 14px; padding: 12px; margin-bottom: 10px; }
+.optline { display: flex; gap: 12px; align-items: center; } .optline .input { flex: 1; min-width: 0; }
+.optwhy { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; padding-left: 26px; }
+.histlist { list-style: none; padding: 0; margin: 0; } .histlist li { padding: 9px 0; border-bottom: 1px solid var(--line); } .histlist .sub { color: var(--muted); font-size: .9rem; }
+.statgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 14px; }
+.card.stat { display: flex; flex-direction: column; gap: 4px; text-decoration: none; color: var(--ink); } .card.stat b { font-size: 2rem; font-family: var(--font-display); } .card.stat span { color: var(--muted); }
+@media (max-width: 600px) { .optline { flex-wrap: wrap; } .optwhy { padding-left: 0; } }
+.texbox { overflow-x: auto; padding: 6px 0; } .diagramimg { max-width: 100%; max-height: 320px; border: 1px solid var(--line); border-radius: 12px; background: #fff; padding: 6px; }

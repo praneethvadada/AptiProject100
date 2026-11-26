@@ -1,29 +1,18 @@
 const express = require('express');
-const { Pool } = require('pg');
 const { migrateWithRetry } = require('./migrate');
+const { makePool, errorHandler } = require('./lib/common');
 
 const SERVICE_NAME = process.env.SERVICE_NAME || 'assessment-service';
 const PORT = Number(process.env.PORT || 4005);
-
-// Each service owns its own PostgreSQL database.
-const pool = new Pool({
-  host: process.env.DB_HOST || 'localhost',
-  port: Number(process.env.DB_PORT || 5432),
-  user: process.env.DB_USER || 'postgres',
-  password: process.env.DB_PASSWORD || 'postgres',
-  database: process.env.DB_NAME || 'assessment_db',
-  connectionTimeoutMillis: 2000,
-});
+const SWEEP_SECONDS = Number(process.env.SWEEP_SECONDS || 30);
+const pool = makePool('assessment_db'); // each service owns its own database
 
 const app = express();
 app.disable('x-powered-by');
-app.use(express.json());
+app.use(express.json({ limit: '200kb' }));
 
 // Liveness: process is up (no dependencies checked).
-app.get('/health', (_req, res) => {
-  res.json({ service: SERVICE_NAME, status: 'UP', uptime: process.uptime(), timestamp: new Date().toISOString() });
-});
-
+app.get('/health', (_req, res) => res.json({ service: SERVICE_NAME, status: 'UP', uptime: process.uptime(), timestamp: new Date().toISOString() }));
 // Readiness: process is up AND its database is reachable.
 app.get('/health/ready', async (_req, res) => {
   try {
@@ -34,16 +23,16 @@ app.get('/health/ready', async (_req, res) => {
   }
 });
 
-// TODO: add this service's business routes here.
+app.use(require('./publish')(pool));          // assessment-pool questions from the content studio
+const baseline = require('./baseline')(pool);  // the baseline test
+app.use(baseline.router);
 
-app.use((_req, res) => res.status(404).json({ error: 'Not found' }));
+app.use((_req, res) => res.status(404).json({ error: 'Not found', code: 'NOT_FOUND' }));
+app.use(errorHandler);
 
 async function start() {
   if (process.env.RUN_MIGRATIONS !== 'false') await migrateWithRetry();
   app.listen(PORT, () => console.log(`[${SERVICE_NAME}] listening on :${PORT}`));
+  setInterval(() => baseline.sweep().catch((e) => console.error(`[${SERVICE_NAME}] ending overdue parts failed:`, e.message)), SWEEP_SECONDS * 1000);
 }
-
-start().catch((err) => {
-  console.error(`[${SERVICE_NAME}] failed to start:`, err);
-  process.exit(1);
-});
+start().catch((err) => { console.error(`[${SERVICE_NAME}] failed to start:`, err); process.exit(1); });

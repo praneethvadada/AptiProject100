@@ -312,7 +312,8 @@ function Topic() {
             <section className="cardx"><h2>What the lesson will cover</h2><ol style={{ margin: 0, paddingLeft: 24, fontSize: '1.15rem', lineHeight: 1.9 }}>{lesson.outline.map((o: string) => <li key={o}>{o}</li>)}</ol></section>
           ) : (
             <>
-              {locked && <Notice tone="warn" icon="lock" title="This topic is locked">It opens when {need.map((n: any) => n.name).join(' and ')} reach{need.length === 1 ? 'es' : ''} Practised. {tp.requirement.replace('Practised: ', 'Practised means ')}.</Notice>}
+              {locked && <Notice tone="warn" icon="lock" title="This topic is locked">It opens when {(tp.lock?.needs ?? need).map((n: any) => n.name).join(' and ')} reach{(tp.lock?.needs ?? need).length === 1 ? 'es' : ''} {tp.lock?.requiredLevel === 'mastered' ? 'Mastered' : 'Practised'}. {tp.requirement.replace('Practised: ', 'Practised means ')}.</Notice>}
+              {!locked && tp.lock?.openedEarly && <Notice tone="info" icon="lock" title="Opened early">Your trainer opened this topic early: {tp.lock.openedEarly.reason}.</Notice>}
               <section className="cardx"><h2>Learn these first</h2>
                 {topic.prerequisites.length ? <div className="chips-wrap">{topic.prerequisites.map((p: any) => <Link key={p.slug} to={`/app/topic/${p.slug}`} style={{ textDecoration: 'none' }}><StatusPill status={st.get(p.slug)!.status} locked={st.get(p.slug)!.locked} name={p.name} /></Link>)}</div> : <p className="subnote">Nothing. You can start here.</p>}
               </section>

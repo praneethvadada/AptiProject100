@@ -30,12 +30,16 @@ const publicRoutes = [
 const roleRules = [
   { pattern: /^\/auth\/admin(\/|$)/, roles: ['admin'] },
   { pattern: /^\/auth\/trainer(\/|$)/, roles: ['trainer', 'admin'] },
-  { pattern: /^\/author-editing(\/|$)/, roles: ['content_author', 'admin'] },
+  { pattern: /^\/content\/admin(\/|$)/, roles: ['admin'] },
+  { pattern: /^\/analyticsprogress\/openings(\/|$)/, roles: ['trainer', 'admin'] },
+  { pattern: /^\/author-editing(\/|$)/, roles: ['content_author', 'content_reviewer', 'admin'] },
 ];
 
 module.exports = {
   port: Number(process.env.PORT || 8080),
   jwtSecret: process.env.JWT_SECRET || 'dev-only-change-me',
+  // Shared with the two web apps, so only they can say which visitor a request comes from.
+  proxyKey: process.env.PROXY_KEY || 'dev-proxy-key',
   corsOrigins: (process.env.CORS_ORIGINS || '*').split(',').map((s) => s.trim()),
   services,
   publicRoutes,
