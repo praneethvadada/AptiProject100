@@ -46,6 +46,7 @@ function SignIn() {
         </>
       )}
       <p className="m-0 text-center text-sm text-slate">New to NEBRIQO? <a href="/join" className="font-semibold text-violet">Start free</a></p>
+      <p className="m-0 text-center text-sm text-slate">Staff or admin? <a href="/staff" className="inline-flex min-h-11 items-center font-semibold text-violet">Sign in here</a></p>
     </FlowShell>
   );
 }

@@ -1,5 +1,7 @@
 # Roles, pages and plan (from the CCC Functional Specification)
 
+> **Old document:** an early plan, kept as background. For the current state see `docs/STATUS.md` and `docs/contracts/`.
+
 Status key: **Built** = exists today (sample level) · **Partly** = exists but differs from the spec · **New** = not built.
 IDs in brackets are the spec's requirement IDs (Must / Should / Could).
 

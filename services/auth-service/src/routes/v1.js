@@ -3,7 +3,9 @@
 const router = require('express').Router();
 const { query, tx } = require('../db');
 const { issueTokens } = require('../lib/tokens');
-const { checkOtp } = require('../lib/otp');
+const { checkOtp, maskTarget, DEV_MODE } = require('../lib/otp');
+const { CONSENT_DAYS, effectiveStatus, createConsentRequest } = require('../lib/guardian');
+const schemas = require('../lib/schemas');
 const { ApiError } = require('../lib/errors');
 
 const INTERNAL_KEY = process.env.INTERNAL_KEY || 'dev-internal-key';
@@ -31,7 +33,9 @@ const GOALS = [
 ];
 const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
-const CONSENT = { not_required: 'not_needed', granted: 'given', pending: 'pending', declined: 'withdrawn' };
+const CONSENT = { not_required: 'not_needed', granted: 'given', pending: 'pending', declined: 'withdrawn', withdrawn: 'withdrawn' };
+// A learner who was never agreed to and is refused stays at the guardian step; one who had started is paused.
+const consentState = (u) => (u.consent_status === 'declined' && !u.onboarded_at ? 'pending' : CONSENT[u.consent_status] ?? 'not_needed');
 const fmtDate = (d) => new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Kolkata' });
 const endOfDayIST = (iso) => (iso ? new Date(`${iso}T23:59:59+05:30`) : null);
 const names = (j) => {
@@ -100,7 +104,7 @@ async function personView(db, id) {
   return {
     id: u.id, role: u.role, status: u.status, createdAt: u.created_at, displayName: u.full_name, mobile: u.mobile, email: u.email, dob: u.dob,
     ageBand: u.dob ? (ageOn(u.dob) < 18 ? 'under18' : 'adult') : null,
-    consentState: CONSENT[u.consent_status] ?? 'not_needed', onboarded: !!u.onboarded_at,
+    consentState: consentState(u), onboarded: !!u.onboarded_at,
     profile: u.onboarded_at && u.segment ? { category: u.segment, goalId: u.goal, hoursPerWeek: u.hours_per_week ?? 5, targetDate: u.exam_date, classOrYear: u.class_or_year, institutionText: u.institution_text } : null,
     memberships: ms.map((m) => {
       const n = names(m);
@@ -236,23 +240,63 @@ router.post('/internal/v1/onboarding', h(async (req, res) => {
     const minor = age < 18;
     const consent = minor ? (cur.consent_status === 'granted' ? 'granted' : 'pending') : 'not_required';
     await db.query('UPDATE users SET full_name = $2, dob = $3, consent_status = $4, updated_at = now() WHERE id = $1', [userId, b.name.trim(), b.dateOfBirth, consent]);
-    if (minor && consent !== 'granted') return { next: 'guardian', joined: null }; // nothing about learning is kept until a guardian agrees
-    const j = b.joinCode ? await takePlace(db, userId, b.joinCode, b.registrationNumber) : null;
-    await db.query(
-      `UPDATE users SET segment = $2, goal = $3, class_or_year = $4, institution_text = $5, exam_date = $6, hours_per_week = $7, onboarded_at = now(), updated_at = now() WHERE id = $1`,
-      [userId, b.category, j?.goalId ?? b.goalId, b.classOrYear ?? null, j ? j.institutionName : b.institutionText ?? null, j ? null : b.targetDate ?? null, j?.hoursPerWeek ?? b.hoursPerWeek ?? 5]);
+    if (minor && consent !== 'granted') {
+      // Nothing about learning is kept until a guardian agrees. These answers wait, and no place is taken yet.
+      const { name: _n, dateOfBirth: _d, ...waiting } = b;
+      await db.query('UPDATE users SET pending_join = $2::jsonb WHERE id = $1', [userId, JSON.stringify(waiting)]);
+      return { next: 'guardian', joined: null };
+    }
+    const j = await finishJoin(db, userId, b);
     return { next: 'home', joined: j ? { institutionName: j.institutionName, cohortName: j.cohortName } : null };
   });
   res.json(out);
 }));
 
+/** Takes the place (if there is a join code) and completes "About you". Run inside a transaction. */
+async function finishJoin(db, userId, b) {
+  const j = b.joinCode ? await takePlace(db, userId, b.joinCode, b.registrationNumber) : null;
+  await db.query(
+    `UPDATE users SET segment = $2, goal = $3, class_or_year = $4, institution_text = $5, exam_date = $6, hours_per_week = $7, pending_join = NULL, onboarded_at = now(), updated_at = now() WHERE id = $1`,
+    [userId, b.category, j?.goalId ?? b.goalId, b.classOrYear ?? null, j ? j.institutionName : b.institutionText ?? null, j ? null : b.targetDate ?? null, j?.hoursPerWeek ?? b.hoursPerWeek ?? 5]);
+  return j;
+}
+
+// ---------------------------------------------------------------- the learner's guardian request (J4, J5)
+async function guardianView(db, userId) {
+  const u = (await db.query('SELECT consent_status, onboarded_at, guardian_mobile FROM users WHERE id = $1', [userId])).rows[0];
+  if (!u) throw new V1Error(404, 'not_found', 'We could not find that account.');
+  const c = (await db.query('SELECT * FROM guardian_consents WHERE learner_id = $1 ORDER BY created_at DESC LIMIT 1', [userId])).rows[0];
+  // none: nothing sent yet. A number typed earlier and never answered reads from the latest request.
+  const state = u.consent_status === 'not_required' ? 'not_needed' : u.consent_status === 'granted' ? 'granted' : !c ? 'none' : effectiveStatus(c);
+  return { state, onboarded: !!u.onboarded_at, days: CONSENT_DAYS, guardianMobileMasked: c ? maskTarget('mobile', c.guardian_mobile) : null,
+    requestedAt: c?.created_at ?? null, expiresAt: c?.expires_at ?? null, respondedAt: c?.responded_at ?? null };
+}
+router.get('/internal/v1/guardian/:userId', h(async (req, res) => res.json(await guardianView({ query }, req.params.userId))));
+// Sends the request, again or to another number.
+router.post('/internal/v1/guardian/:userId', h(async (req, res) => {
+  const parsed = schemas.guardianNumber.safeParse(req.body ?? {});
+  if (!parsed.success) throw field('guardianMobile', 'Enter a 10-digit mobile number.');
+  const sent = await tx(async (db) => {
+    const u = (await db.query('SELECT consent_status, guardian_mobile FROM users WHERE id = $1', [req.params.userId])).rows[0];
+    if (!u || u.consent_status === 'not_required') throw new V1Error(409, 'validation_failed', 'No guardian agreement is needed for this account.');
+    const to = parsed.data.guardianMobile || u.guardian_mobile;
+    if (!to) throw field('guardianMobile', 'Enter your parent’s or guardian’s mobile number.');
+    return { to, ...(await createConsentRequest(db, req.params.userId, to)) };
+  });
+  res.json({ ...(await guardianView({ query }, req.params.userId)), ...(DEV_MODE ? { devTarget: sent.to, devLink: sent.link } : {}) });
+}));
+
 // (error handling must come after the routes)
 router.use('/internal/v1', (err, _req, res, next) => {
   if (err instanceof V1Error) return res.status(err.status).json({ error: err.code, message: err.message, ...(err.details ? { details: err.details } : {}) });
-  if (err instanceof ApiError) return res.status(err.status).json({ error: err.code, message: err.message, details: { attemptsLeft: err.attemptsLeft, retryAfterSec: err.retryAfterSec } });
+  if (err instanceof ApiError) {
+    if (err.code === 'GUARDIAN_SAME_NUMBER') return res.status(400).json({ error: 'validation_failed', message: err.message, details: { fields: { guardianMobile: err.message } } });
+    return res.status(err.status).json({ error: err.code, message: err.message, details: { attemptsLeft: err.attemptsLeft, retryAfterSec: err.retryAfterSec } });
+  }
   if (err.code === '22P02') return res.status(400).json({ error: 'validation_failed', message: 'Invalid id' });
   return next(err);
 });
 
 module.exports = router;
 module.exports.GOALS = GOALS;
+module.exports.finishJoin = finishJoin;

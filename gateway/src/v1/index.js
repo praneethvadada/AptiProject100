@@ -248,6 +248,44 @@ if (DEV) router.get('/dev/last-otp', (req, res) => {
   return code ? res.json({ code }) : res.status(404).json({ error: 'not_found', message: 'No code has been sent to that destination.' });
 });
 
+// ---- under 18: asking a parent or guardian, and the guardian's own page (wireframes J4 to J6) ----
+const lastLink = new Map();      // dev only: the link each guardian number was sent, in place of an SMS
+const GuardianNumber = z.object({ guardianMobile: z.string().max(20).optional() });
+const GuardianAnswer = z.object({ agree: z.boolean(), confirmAdult: z.boolean().optional(), code: z.string().regex(/^\d{6}$/, 'Enter the 6-digit code.').optional() });
+const GuardianCode = z.object({ code: z.string().regex(/^\d{6}$/, 'Enter the 6-digit code.') });
+router.get('/guardian/request', authed, h(async (req, res) => res.json(await must('auth', `/internal/v1/guardian/${req.user.id}`))));
+router.post('/guardian/request', authed, h(async (req, res) => {
+  const r = await call('auth', `/internal/v1/guardian/${req.user.id}`, { method: 'POST', body: parse(GuardianNumber, req.body) });
+  if (!r.ok) throw new V1Error(r.status, String(r.json?.error ?? 'internal_error').toLowerCase(), r.json?.message ?? 'Something went wrong. Please try again.', r.json?.details);
+  const { devTarget, devLink, ...sent } = r.json;       // the link is the guardian's: it never goes to the learner's screen
+  if (DEV && devLink) { lastLink.set(devTarget, devLink); console.log(`[v1] guardian link for ${devTarget}: ${devLink}`); }
+  res.json(sent);
+}));
+if (DEV) router.get('/dev/last-guardian-link', (req, res) => {
+  const link = lastLink.get(normaliseMobile(String(req.query.destination || '')));
+  return link ? res.json({ link }) : res.status(404).json({ error: 'not_found', message: 'No request has been sent to that number.' });
+});
+// No sign-in here: the link names the request, and a code to the guardian's own phone is what counts.
+async function consentCall(req, rest = '', options) {
+  const r = await call('auth', `/guardian/consent/${encodeURIComponent(req.params.token)}${rest}`, options);
+  if (r.ok) return r.json;
+  const { code = 'internal_error', error: message, attemptsLeft, retryAfterSec } = r.json ?? {};
+  if (code === 'OTP_WRONG') throw new V1Error(400, 'otp_wrong_code', `That code does not match. You have ${attemptsLeft ?? 0} ${attemptsLeft === 1 ? 'try' : 'tries'} left for this code.`);
+  if (code === 'OTP_EXPIRED') throw new V1Error(400, 'otp_expired', 'That code has expired. Codes work for 5 minutes. Ask for a new one.');
+  if (code === 'OTP_LOCKED') throw new V1Error(429, 'otp_locked', 'Too many wrong tries. Ask for a new code.');
+  if (code === 'OTP_RESEND_WAIT') throw new V1Error(429, 'otp_resend_too_soon', `You can ask for a new code in ${retryAfterSec} seconds.`, { retryAfterSeconds: retryAfterSec });
+  if (code === 'OTP_TOO_MANY_SENDS') throw new V1Error(429, 'otp_limit_reached', 'Several codes have been sent to this number. Try again in an hour.');
+  throw new V1Error(r.status, String(code).toLowerCase(), message ?? 'Something went wrong. Please try again.');
+}
+router.get('/guardian/consent/:token', h(async (req, res) => { res.set('Cache-Control', 'no-store'); res.json(await consentCall(req)); }));
+router.post('/guardian/consent/:token/code', h(async (req, res) => {
+  const sent = await consentCall(req, '/otp', { method: 'POST', body: {} });
+  if (DEV && sent.devOtp) { lastOtp.set(sent.devTarget, sent.devOtp); console.log(`[v1] agreement code for ${sent.devTarget}: ${sent.devOtp}`); }
+  res.json({ maskedTarget: sent.maskedTarget, resendAfterSeconds: sent.resendAfterSec });
+}));
+router.post('/guardian/consent/:token/respond', h(async (req, res) => res.json(await consentCall(req, '/respond', { method: 'POST', body: parse(GuardianAnswer, req.body) }))));
+router.post('/guardian/consent/:token/withdraw', h(async (req, res) => res.json(await consentCall(req, '/withdraw', { method: 'POST', body: parse(GuardianCode, req.body) }))));
+
 // ---- the signed-in person ----
 router.get('/me', authed, h(async (req, res) => res.json(toMe(await person(req.user.id)))));
 

@@ -31,6 +31,17 @@ export const ERROR_CODES = [
   'lesson_in_preparation',
   'guardian_consent_required',
   'consent_withdrawn',
+  // asking a guardian
+  'consent_link_not_found',
+  'consent_not_pending',
+  'consent_expired',
+  'consent_already_answered',
+  'consent_already_given',
+  'consent_not_given',
+  'adult_confirmation_required',
+  'code_required',
+  'guardian_wait',
+  'guardian_limit',
   'google_not_configured',
   'idempotency_conflict',
   // practice (R-11)

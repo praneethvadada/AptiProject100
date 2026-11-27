@@ -1,5 +1,7 @@
 # Learner core (screens L1 to L8)
 
+> **Old document:** a description of the first learner screens, kept as background. For the current state see `docs/STATUS.md` and `docs/contracts/`.
+
 Built on three services, all reached through the gateway at `/api/<service>/...` with the learner's token.
 
 | Service | What it owns | Main endpoints |

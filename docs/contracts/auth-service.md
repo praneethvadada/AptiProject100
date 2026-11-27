@@ -43,3 +43,28 @@ Every successful admin write is recorded automatically; passwords are never stor
 
 ## Colleges
 `emailDomains` (array) on `POST/PATCH /admin/colleges`, for example `["campus.edu"]` (lowercased, `@` removed).
+
+## Under 18: the guardian step in the student app (wireframes J4 to J6)
+**Joining.** For a learner under 18, `POST /v1/onboarding` saves name and date of birth, keeps the other answers (join code, roll number, "About you") in `users.pending_join`, takes no place, and answers `next: guardian`. When the guardian agrees, the place is taken and the learner is onboarded; if the code has closed or filled meanwhile, the agreement stands and the learner enters a current code on About you. Declining deletes what waited.
+
+| Call (gateway `/v1`) | Who | What |
+|---|---|---|
+| `GET /v1/guardian/request` | learner | `state`: not_needed / none / pending / expired / granted / declined / withdrawn, masked number, times |
+| `POST /v1/guardian/request` `{ guardianMobile? }` | learner | Sends (no number: again). The link is never returned |
+| `GET /v1/guardian/consent/:token` | anyone with the link | Learner's name, college, state |
+| `POST .../code` | the same | A code to the guardian's phone (to agree or withdraw) |
+| `POST .../respond` `{ agree, confirmAdult?, code? }` | the same | Agreeing needs the adult box and the code; declining needs neither |
+| `POST .../withdraw` `{ code }` | the same | Pauses the learner's access (`consent_withdrawn`) until a new request is agreed |
+
+**Holding back:** one request a minute and five a day for a learner; five a day to any one number; the learner's own number is refused. A newer request replaces the older link. The gateway does not write the link's token in its log.
+
+**Consent states in `/v1/me`:** `pending` (also a refusal before ever starting), `given`, `withdrawn` (withdrawn, or refused after having started), `not_needed`.
+
+**Link address:** `PUBLIC_WEB_URL`, else the student app (`STUDENT_APP_URL`). **No SMS provider yet:** in development read the link at `/v1/dev/last-guardian-link?destination=<number>` and the code at `/v1/dev/last-otp?destination=<number>`.
+
+**Limits of this check:** the guardian is whoever holds the number the learner typed, plus a self-declaration of being an adult; a learner with a second phone could answer for themselves. Consent is enforced on the student app's `/v1` calls, not on the older learner screens of the staff app (`/api`).
+**To confirm with CCC:** the wording shown to the guardian (privacy points, "No advertising"; "Data stays in India" from the wireframe is left out until hosting is settled); 7 days; the limits; how guardians should really be verified.
+**Not built:** the guardian's weekly summary and data copy (G screens), erasing saved data after withdrawal, the sample lesson while waiting.
+
+**Tests:** `test/guardian.e2e.js`.
+

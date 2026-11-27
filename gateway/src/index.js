@@ -13,6 +13,8 @@ app.use(helmet());
 app.use(cors({ origin: config.corsOrigins.includes('*') ? true : config.corsOrigins }));
 // The log shows the visitor's address (not the web app server that passed the request on).
 morgan.token('remote-addr', (req) => req.clientIp || req.socket.remoteAddress);
+// A guardian's link is a key to their request, so it is not written into the log.
+morgan.token('url', (req) => (req.originalUrl || req.url).replace(/(\/guardian\/consent\/)[^/?]+/, '$1…'));
 app.use(morgan('combined'));
 useLimits(app); // per person when signed in, per address otherwise (src/limits.js)
 // NOTE: no body parser here; request bodies are streamed straight to the services.

@@ -58,6 +58,7 @@ module.exports = {
   }),
   guardianNumber: z.object({ guardianMobile: optional(mobile) }),
   guardianRespond: z.object({ agree: z.boolean(), confirmAdult: z.boolean().optional(), code: optional(otpCode) }),
+  guardianWithdraw: z.object({ code: otpCode }),
   enquiry: z.object({
     name, organisation: z.string().trim().min(2).max(200), mobile,
     learners: optional(z.string().trim().max(100)), message: optional(z.string().trim().max(2000)),

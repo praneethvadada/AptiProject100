@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { lateJoinText, voteResultText, voteStillOpen, type LiveState, newId, eventsStillWaiting, focusText, durationText, solutionsText, openingView, type TestView, nextBatch, negativeText, windowText, lateText, lateAnswersText, addOp, dayPack, lightMode, markOnPhone, sendOutcome, sendWaiting, sentText, waitingText, withWaiting, type OutboxOp, sameAnswer, clockText, timerState, firstUnanswered, dayText, itemText, missionText, listText, speedSentence, bestText, areaSpeedText, mergeAnswers, stillWaiting, reviewSummary, secondsLeft, layoutRoadmap, edgePath, RoadmapView, joinCodeKey, ageOn, maskMobile, normaliseJoinCode, normaliseMobile, weekStartIST, hoursHint, normaliseEmail, maskEmail } from './index';
+import { consentPoints, firstNameOf, lateJoinText, voteResultText, voteStillOpen, type LiveState, newId, eventsStillWaiting, focusText, durationText, solutionsText, openingView, type TestView, nextBatch, negativeText, windowText, lateText, lateAnswersText, addOp, dayPack, lightMode, markOnPhone, sendOutcome, sendWaiting, sentText, waitingText, withWaiting, type OutboxOp, sameAnswer, clockText, timerState, firstUnanswered, dayText, itemText, missionText, listText, speedSentence, bestText, areaSpeedText, mergeAnswers, stillWaiting, reviewSummary, secondsLeft, layoutRoadmap, edgePath, RoadmapView, joinCodeKey, ageOn, maskMobile, normaliseJoinCode, normaliseMobile, weekStartIST, hoursHint, normaliseEmail, maskEmail } from './index';
 
 describe('mobile numbers', () => {
   it('accepts common ways of typing a number', () => {
@@ -356,6 +356,16 @@ describe('live classroom', () => {
     expect(voteStillOpen(s, 2)).toBe(false);
     expect(voteStillOpen({ ...s, stage: 'closed' }, 3)).toBe(false);
     expect(voteStillOpen({ ...s, status: 'ended' }, 3)).toBe(false);
+  });
+});
+
+describe('asking a guardian', () => {
+  it('names the college only when it is known, and uses the first name', () => {
+    expect(firstNameOf('  Kavya Reddy ')).toBe('Kavya');
+    const known = consentPoints({ learnerName: 'Kavya Reddy', institution: 'Campus Vijayawada' });
+    expect(known.map((p) => p.title)).toEqual(['What we keep', 'Why', 'Who sees it', 'How long', 'Your choice']);
+    expect(known[2]!.text).toContain('trainers and programme administrators at Campus Vijayawada');
+    expect(consentPoints({ learnerName: 'Kavya', institution: null })[2]!.text).not.toContain('trainers');
   });
 });
 
