@@ -32,6 +32,9 @@ const roleRules = [
   { pattern: /^\/auth\/trainer(\/|$)/, roles: ['trainer', 'admin'] },
   { pattern: /^\/content\/admin(\/|$)/, roles: ['admin'] },
   { pattern: /^\/analyticsprogress\/openings(\/|$)/, roles: ['trainer', 'admin'] },
+  { pattern: /^\/assessment\/tests(\/|$)/, roles: ['trainer', 'admin'] },
+  { pattern: /^\/assessment\/batch-results(\/|$)/, roles: ['trainer', 'admin'] },
+  { pattern: /^\/live-classroom\/(sessions|question-bank)(\/|$)/, roles: ['trainer', 'admin'] },
   { pattern: /^\/author-editing(\/|$)/, roles: ['content_author', 'content_reviewer', 'admin'] },
 ];
 

@@ -32,6 +32,8 @@ A join code may carry `batchId` (`POST /admin/join-codes`); joining with it sets
 `all: true` for admin and programme coordinator; trainers get their assigned batches; students their own batch.
 **Every list another service returns must be filtered with this.**
 
+For reports (assessment-service): `GET /internal/batches/:id/students` and `POST /internal/students` `{ ids }` return `{ students: [{ userId, name, rollNumber }] }`. The caller must first check the person asking may see them.
+
 ## Audit log (admin)
 `GET /admin/audit?entityType=&action=&actor=&entityId=&from=&to=&page=&limit=` returns `{ entries: [{ at, actorName, actorRole, action, entityType, entityId, method, path, details }], total, entityTypes }`.
 Every successful admin write is recorded automatically; passwords are never stored.

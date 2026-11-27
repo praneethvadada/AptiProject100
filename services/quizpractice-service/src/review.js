@@ -1,6 +1,6 @@
 // What a student should come back to: the mistake book (PC-06) and the remedial lessons waiting for them (MC-04).
 const express = require('express');
-const { ApiError, asyncHandler, requireUser } = require('./lib/common');
+const { ApiError, asyncHandler, requireUser, requireInternal } = require('./lib/common');
 const { settingsFor } = require('./lib/studentSettings');
 
 const TODAY = "(now() AT TIME ZONE 'Asia/Kolkata')::date";
@@ -16,13 +16,16 @@ module.exports = (pool) => {
      FROM remedials r LEFT JOIN mistake_codes m ON m.code = r.code WHERE r.user_id = $1 AND r.status = 'open' ORDER BY r.opened_at`, [userId])).rows
     .map((r) => ({ ...r, need: cfg.clearStreak }));
 
-  router.get('/practice/review-summary', requireUser, asyncHandler(async (req, res) => {
-    const cfg = await settingsFor(req.user.id);
+  async function summaryFor(userId) {
+    const cfg = await settingsFor(userId);
     const m = (await pool.query(
       `SELECT count(*)::int AS open, count(*) FILTER (WHERE b.due_on <= ${TODAY})::int AS due, min(b.due_on) FILTER (WHERE b.due_on > ${TODAY})::text AS "nextDueOn"
-       FROM mistake_book b JOIN questions q ON q.id = b.question_id WHERE b.user_id = $1 AND b.cleared_at IS NULL AND ${LIVE}`, [req.user.id])).rows[0];
-    res.json({ mistakes: m, remedials: await openRemedials(req.user.id, cfg) });
-  }));
+       FROM mistake_book b JOIN questions q ON q.id = b.question_id WHERE b.user_id = $1 AND b.cleared_at IS NULL AND ${LIVE}`, [userId])).rows[0];
+    return { mistakes: m, remedials: await openRemedials(userId, cfg) };
+  }
+  router.get('/practice/review-summary', requireUser, asyncHandler(async (req, res) => res.json(await summaryFor(req.user.id))));
+  // For the daily plan (analytics-progress, R-08).
+  router.get('/internal/practice/review-summary/:userId', requireInternal, asyncHandler(async (req, res) => res.json(await summaryFor(req.params.userId))));
 
   router.get('/practice/mistakes', requireUser, asyncHandler(async (req, res) => {
     const rows = (await pool.query(

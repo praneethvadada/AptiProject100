@@ -1,6 +1,7 @@
 // Content studio through the gateway (stack must be running):  node e2e/studio.e2e.js
 // Author writes, reviewer decides, a throwaway student practises the result; the Excel import is checked; everything made here is deleted.
 const fs = require('fs'), path = require('path'), crypto = require('crypto'), { execFileSync } = require('child_process');
+const DUMMY = require('../../../scripts/dummy-accounts');
 const ROOT = path.join(__dirname, '..', '..', '..');
 const env = Object.fromEntries(fs.readFileSync(path.join(ROOT, '.env'), 'utf8').split('\n').filter((l) => l.includes('=')).map((l) => [l.split('=')[0], l.slice(l.indexOf('=') + 1).trim()]));
 const GW = 'http://localhost:18080';
@@ -28,7 +29,7 @@ const stamp = `e2e${Date.now().toString().slice(-7)}`;
   };
   const AUTHOR = await newStaff('content_author', 'Temp Author');
   const REVIEWER = await newStaff('content_reviewer', 'Temp Reviewer');
-  const TRAINER = await login('trainer@apti.local', 'Demo@12345');
+  const TRAINER = await login(DUMMY.STAFF.trainer, DUMMY.PASSWORD);
   const S = (p, token, method = 'GET', body) => call(`/api/author-editing${p}`, { token, method, body });
   const act = (id, action, token, body = {}) => S(`/items/${id}/${action}`, token, 'POST', body);
   const quiz = (sql) => psql('quizpractice-service-db', 'quizpractice_db', sql);

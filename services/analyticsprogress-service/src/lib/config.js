@@ -32,6 +32,8 @@ const DEFAULT_SETTINGS = {
   // Placement from the baseline (spec 8.2 gives no figures: all assumed) and the plan's time per topic (assumed).
   placement: { testOut: { accuracy: 0.8, minQuestions: 2 }, quickReview: { accuracy: 0.5 }, foundationsSkip: { accuracy: 0.8 } },
   plan: { minutesPerTopic: 15, minutesQuickReview: 6, newLearningShare: 0.5 },
+  // Speed report flags (spec 9.4 gives no figures: all assumed).
+  speed: { minAnswers: 8, accurateAt: 0.8, slowAbove: 1.0, carelessBelow: 0.6, fastBelow: 0.8 },
   pace: {
     multipliers: { learning: 2.0 /* assumed: the spec gives no figure for Learning */, steady: 1.5, test: 1.0, exam_ready: 0.8 },
     advance: { accuracy: 0.8, window: 20 },       // move up at 80% or better over 20 questions at the current stage
@@ -50,6 +52,7 @@ const SettingsPatch = z.object({
   review: z.object({ gapsDays: z.array(z.number().int().positive()).min(1).max(8) }).partial(),
   unlock: z.object({ requiredLevel: z.enum(['practised', 'mastered']) }).partial(),
   placement: z.object({ testOut: z.object({ accuracy: ratio, minQuestions: int }).partial(), quickReview: z.object({ accuracy: ratio }).partial(), foundationsSkip: z.object({ accuracy: ratio }).partial() }).partial(),
+  speed: z.object({ minAnswers: int, accurateAt: ratio, slowAbove: z.number().positive(), carelessBelow: ratio, fastBelow: z.number().positive() }).partial(),
   plan: z.object({ minutesPerTopic: int, minutesQuickReview: int, newLearningShare: ratio }).partial(),
   mastery: z.object({
     practised: z.object({ minAnswers: int, accuracy: ratio, window: int }).partial(),

@@ -132,7 +132,7 @@ const SLUGS = {
 
 const KEYS = ['A', 'B', 'C', 'D'];
 // The right answer's position is spread over A to D in a fixed way, so the same sample always reads the same.
-const questions = () => ROWS.map(([ref, code, level, stem, texts, solution, check, extra], i) => {
+const build = (rows) => rows.map(([ref, code, level, stem, texts, solution, check, extra], i) => {
   const at = (i * 7 + 3) % 4;
   const wrong = texts.slice(1);
   const ordered = [...wrong.slice(0, at), texts[0], ...wrong.slice(at)];
@@ -143,4 +143,6 @@ const questions = () => ROWS.map(([ref, code, level, stem, texts, solution, chec
   };
 });
 
-module.exports = { questions, SLUGS };
+const questions = () => build(ROWS);
+
+module.exports = { questions, build, SLUGS };

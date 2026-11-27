@@ -7,7 +7,7 @@ import { cls } from './ui';
  * One real input (so phones can fill the code from the SMS), drawn as six boxes.
  * Calls onComplete when six digits are in.
  */
-export function OtpInput({ value, onChange, onComplete, error, disabled, label = '6-digit code', describedBy }: { value: string; onChange: (v: string) => void; onComplete?: (v: string) => void; error?: boolean; disabled?: boolean; label?: string; describedBy?: string }) {
+export function OtpInput({ value, onChange, onComplete, error, disabled, label = '6-digit code', describedBy, autoComplete = 'one-time-code' }: { value: string; onChange: (v: string) => void; onComplete?: (v: string) => void; error?: boolean; disabled?: boolean; label?: string; describedBy?: string; autoComplete?: 'one-time-code' | 'off' }) {
   const ref = useRef<HTMLInputElement>(null);
   useEffect(() => { ref.current?.focus(); }, []);
   return (
@@ -17,7 +17,7 @@ export function OtpInput({ value, onChange, onComplete, error, disabled, label =
         ref={ref}
         id="otp"
         inputMode="numeric"
-        autoComplete="one-time-code"
+        autoComplete={autoComplete}
         pattern="[0-9]*"
         value={value}
         disabled={disabled}

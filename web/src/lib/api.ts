@@ -91,7 +91,7 @@ export async function authedBlob(url: string): Promise<Blob> {
 }
 
 /** Authenticated client for another service behind the gateway, e.g. svc('content').get('/topics'). */
-export const svc = (name: 'content' | 'quizpractice' | 'analyticsprogress' | 'author-editing') => {
+export const svc = (name: 'content' | 'quizpractice' | 'analyticsprogress' | 'author-editing' | 'assessment' | 'live-classroom') => {
   const base = `/api/${name}`;
   return {
     get: (path: string) => authed('GET', path, undefined, base),

@@ -6,3 +6,7 @@ export * from './journey';
 export * from './roadmap';
 export * from './practice';
 export * from './test-run';
+export * from './daily';
+export * from './drill-words';
+export * from './offline';
+export * from './live';

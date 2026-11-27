@@ -4,7 +4,7 @@ import { visitorHeaders } from './lib/visitor';
 const API_URL = process.env.API_URL ?? 'http://localhost:4000';
 // Pages for people who are not signed in. Someone who is signed in goes straight to their home (never sees these).
 const PUBLIC_ONLY = ['/', '/signin', '/join', '/for-everyone', '/institutions', '/help', '/privacy', '/terms'];
-const PROTECTED = ['/home', '/learn', '/roadmap', '/practice', '/review', '/baseline', '/access', '/account', '/join-code', '/join/about', '/join/guardian'];
+const PROTECTED = ['/home', '/learn', '/roadmap', '/practice', '/review', '/baseline', '/drills', '/progress', '/offline', '/tests', '/live', '/access', '/account', '/join-code', '/join/about', '/join/guardian'];
 
 function expiresSoon(jwt: string | undefined): boolean {
   if (!jwt) return true;

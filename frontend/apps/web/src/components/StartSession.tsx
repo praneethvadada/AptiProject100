@@ -6,7 +6,7 @@ import { api, ApiFailure } from '@/lib/api';
 import { Banner, Button } from './ui';
 import type { IconName } from './Icon';
 
-export type SessionRequest = { kind: 'review' } | { kind: 'mistakes' } | { kind: 'contrast'; remedialId: string };
+export type SessionRequest = { kind: 'review' } | { kind: 'mistakes' } | { kind: 'warmup' } | { kind: 'contrast'; remedialId: string };
 
 /** Starts a review, mistakes or contrast session and opens it. */
 export function StartSession({ request, children, icon = 'bolt', variant }: { request: SessionRequest; children: string; icon?: IconName; variant?: 'primary' | 'secondary' }) {
@@ -19,6 +19,7 @@ export function StartSession({ request, children, icon = 'bolt', variant }: { re
       const s = await api<PracticeSession>('/v1/practice/sessions', { body: request });
       router.push(`/practice/session/${s.session.id}`);
     } catch (e) {
+      if (e instanceof ApiFailure && e.status === 0) return window.location.assign('/offline');
       setError(e instanceof ApiFailure ? e.message : 'The session did not start. Please try again.');
       setBusy(false);
       // Something else may have changed (done in another tab): show the page as it is now.

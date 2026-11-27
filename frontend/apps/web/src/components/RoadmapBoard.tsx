@@ -160,7 +160,7 @@ export function RoadmapBoard({ roadmap, plan }: { roadmap: RoadmapView; plan?: E
   const tab = (on: boolean) => cls('inline-flex min-h-11 items-center rounded-[10px] border-[1.5px] px-3.5 text-[15px] font-semibold', on ? 'border-violet bg-lav text-violet' : 'border-control bg-white text-ink hover:border-violet');
 
   return (
-    <div className={cls('flex flex-col gap-4', sel && 'pb-[26rem] md:pb-0')}>
+    <div data-wide className={cls('flex flex-col gap-4', sel && 'pb-[26rem] md:pb-0')}>
       <div>
         <h1 className="m-0 text-[24px] font-bold">Your roadmap</h1>
         <p className="m-0 mt-1 text-[15px] text-slate">{plan

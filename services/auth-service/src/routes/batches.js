@@ -165,6 +165,22 @@ router.get('/trainer/batches/:id/students', asyncHandler(async (req, res) => {
   res.json({ batch, students: rows });
 }));
 
+// The students of a batch, or particular students, by name and roll number: for batch reports (assessment-service).
+const STUDENT_NAMES = `SELECT u.id AS "userId", u.full_name AS "name", coalesce(ms.roll_number, m.registration_number) AS "rollNumber"
+  FROM users u LEFT JOIN master_students ms ON ms.id = u.master_student_id
+  LEFT JOIN LATERAL (SELECT registration_number FROM memberships WHERE user_id = u.id ORDER BY joined_at DESC LIMIT 1) m ON true
+  WHERE u.role = 'student'`;
+const internalOnly = (req) => { if (req.headers['x-internal-key'] !== (process.env.INTERNAL_KEY || 'dev-internal-key')) throw new ApiError(403, 'FORBIDDEN', 'Internal endpoint'); };
+router.get('/internal/batches/:id/students', asyncHandler(async (req, res) => {
+  internalOnly(req);
+  res.json({ students: (await query(`${STUDENT_NAMES} AND u.batch_id = $1 ORDER BY 3 NULLS LAST, 2`, [req.params.id])).rows });
+}));
+router.post('/internal/students', asyncHandler(async (req, res) => {
+  internalOnly(req);
+  const ids = Array.isArray(req.body?.ids) ? req.body.ids.filter((x) => /^[0-9a-f-]{36}$/i.test(x)).slice(0, 5000) : [];
+  res.json({ students: ids.length ? (await query(`${STUDENT_NAMES} AND u.id = ANY($1::uuid[])`, [ids])).rows : [] });
+}));
+
 // One batch by id (name, college), for services that need to check a batch exists or show its name.
 router.get('/internal/batches/:id', asyncHandler(async (req, res) => {
   if (req.headers['x-internal-key'] !== (process.env.INTERNAL_KEY || 'dev-internal-key')) throw new ApiError(403, 'FORBIDDEN', 'Internal endpoint');

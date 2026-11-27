@@ -66,8 +66,39 @@ It reads the baseline from assessment-service (`GET /internal/baseline/:userId`)
 Screens: `/baseline/result` (placement report, wireframe L13), `/roadmap` ("My plan" week by week, wireframe L2), Home (build the plan, current week, lessons suggested in plan order).
 Not built: updating placement after progress checks (BT-05), trainer alert when a student falls behind (LP-11), daily plan (R-08), placement report for trainers.
 
+## Daily plan (R-08; LP-06, FD-02; spec 7.7)
+`GET /v1/today` (`GET /today?topicsPerWeek=` here) returns the day: `minutes`, `topic`, `warmup.focus`, `items`, `done`, `total`, `streak`, `remedial`.
+- **Minutes** from the batch's hours: 6 hours a week = 50 a day (warm-up 8, new learning 30, review 12); warm-up stays 5 to 10 and review 10 to 15.
+- **New topic**: the first in plan order (else roadmap order) that is open, not yet practised and has a lesson or questions; one already being learnt, due this week or earlier, comes first. Chosen once a day (`daily_plans`).
+- **Items** (shown when there is something to do or it was done today): `warmup` (a finished warm-up), `learn` (two more lesson parts, or the lesson completed), `practise` (a finished session on today's topic), `review`, `mistakes` (a finished session of that kind). Practice answers carry `kind` (`answer_log.session_kind`).
+- **Warm-up** (FD-02): `GET /internal/v1/warmup/:userId` weighs each open foundation skill by recent accuracy and speed (FD-03); quizpractice picks 7 to 14 questions, at least one per skill with questions. Warm-up answers count as practice but never as a spaced review.
+- **Streak**: days in a row with the warm-up and one more item.
+Home (wireframe L1): mission, today's plan, streak, one mistake to fix. Before the baseline or the plan, the mission is that step.
+**To confirm with CCC:** the split of minutes at other hours, two lesson parts a day, ten practice questions, the streak rule.
+Not built: speed sprints (R-14), a daily reminder, trainers seeing whether students do their day.
+
+## Speed report (R-14, SP-06; spec 9.4)
+`GET /v1/speed`: for each practised topic, over the last 30 answers: `medianSeconds`, `targetSeconds` (the student's own target, else the roadmap's), `ratio`, `accuracyPercent`, and `flag`: `accurate_slow` (80% or more right, slower than target) or `fast_careless` (under 60% right, faster than 0.8 × target), once there are 8 answers. Figures are settings (group Speed report; assumed, to confirm with CCC). Foundation drill topics have no target in the specification: their time is shown, never flagged. Shown on `/drills`. Trainers do not see it yet.
+
+## Student progress (R-15, RP-01; wireframes L17, L17D)
+`GET /v1/dashboard` (`GET /dashboard` here; the gateway adds topic names and the mistake book and remedial lesson counts):
+
+| Field | What |
+|---|---|
+| `areas` | Foundations, Quantitative, Logical (tracks L and N), Verbal, Data interpretation: topics, mastered (includes Retained), practised, being learnt, percent mastered, and `speed` (`slow`, `careless`, `on_target`, `too_early`, `not_started`) |
+| `activity` | Days with answers out of the days since the plan started (else the first answer); `quietWeek` after more than 7 days without; `early` until 5 days of answers |
+| `speed` | The flagged topics from the speed report |
+| `planCompletion` | Topics practised or better out of those the plan has reached; null without a plan |
+| `tests` | `available` and every finished test's score (`testId` null for the baseline), newest first. The page still opens if assessment-service cannot be reached |
+| `learningGain` | The final test against the baseline (see the assessment contract); null until both |
+| `mistakes` | The three most common in 30 days, and how often "sure" answers were wrong |
+
+Screen `/progress`: journey, mastery by area, speed and days active (replaced by an "early" card until there are 5 days), mistakes, test scores, a warm-up prompt after a quiet week, and a table view on a computer. Phone tabs are now Home, Lessons, Roadmap, Review, Progress; Account opens from the picture in the header.
+**Not built:** trends over time, progress for trainers (R-28).
+**To confirm with CCC:** the 5-day and 7-day figures.
+
 ## Screens
 Trainer console, **Open topics early** (`web/src/modules/trainer/OpenTopics.tsx`): choose a batch, the whole batch or one student, a topic and a reason; the list shows what is open early in the batch and lets the trainer withdraw it.
 
 ## Tests
-`npm test` (lock rules, mastery and pace rules, no database) and `npm run test:e2e` (the whole flow through the gateway with real accounts: refusals, open, student app list, batch open, withdraw with the record kept, admin; needs the stack running).
+`npm test` (lock, mastery, pace, plan, speed and progress rules; no database) and `npm run test:e2e` (the whole flow through the gateway with real accounts: refusals, open, student app list, batch open, withdraw with the record kept, admin; needs the stack running).

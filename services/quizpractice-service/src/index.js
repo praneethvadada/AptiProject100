@@ -21,6 +21,7 @@ app.get('/health/ready', async (_req, res) => {
 });
 
 app.use(require('./publish')(pool)); // approved content from the content studio
+app.use(require('./bank')(pool));    // questions a trainer may put to a live class
 
 // ---- How many practice questions each topic has (shown on Practice and on "in preparation" topics) ----
 const summary = async () => (await pool.query(
@@ -32,6 +33,7 @@ app.get('/internal/practice/summary', requireInternal, asyncHandler(async (_req,
 
 app.use(require('./sessions')(pool)); // practice sessions: topic, mixed review, my mistakes, contrast sets
 app.use(require('./review')(pool));   // what is due, the mistake book and remedial lessons
+app.use(require('./drills')(pool));   // speed drills
 
 app.use((_req, res) => res.status(404).json({ error: 'Not found', code: 'NOT_FOUND' }));
 app.use(errorHandler);

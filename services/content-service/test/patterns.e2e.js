@@ -1,6 +1,7 @@
 // Company patterns through the gateway (stack must be running):  node test/patterns.e2e.js
 // Edits real patterns, checks them, and puts everything back. Internal endpoints are called from inside the containers.
 const fs = require('fs'), path = require('path'), { execFileSync } = require('child_process');
+const DUMMY = require('../../../scripts/dummy-accounts');
 const ROOT = path.join(__dirname, '..', '..', '..');
 const env = Object.fromEntries(fs.readFileSync(path.join(ROOT, '.env'), 'utf8').split('\n').filter((l) => l.includes('=')).map((l) => [l.split('=')[0], l.slice(l.indexOf('=') + 1).trim()]));
 const GW = 'http://localhost:18080/api';
@@ -18,7 +19,7 @@ const shape = (p) => ({ name: p.name, secondsPerQuestion: p.secondsPerQuestion, 
 
 (async () => {
   const A = (await call('auth', 'POST', '/login', null, { email: env.ADMIN_EMAIL, password: env.ADMIN_PASSWORD })).json.accessToken;
-  const T = (await call('auth', 'POST', '/login', null, { email: 'trainer@apti.local', password: 'Demo@12345' })).json.accessToken;
+  const T = (await call('auth', 'POST', '/login', null, { email: DUMMY.STAFF.trainer, password: DUMMY.PASSWORD })).json.accessToken;
   await content('DELETE', '/admin/company-patterns/TESTCO', A); // a previous run that stopped half way
   await content('PUT', '/admin/settings', A, { level: 'company', scopeId: 'TESTCO', values: { 'target.percentages': null } });
 

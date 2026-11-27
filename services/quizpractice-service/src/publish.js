@@ -41,6 +41,13 @@ module.exports = (pool) => {
     res.json({ withdrawn: r.rowCount });
   }));
 
+  // A reported sample question is switched off, or back on, by a reviewer's decision (studio questions use publish above).
+  router.put('/internal/question-state/:id', requireInternal, asyncHandler(async (req, res) => {
+    const { active } = z.object({ active: z.boolean() }).parse(req.body);
+    const r = await pool.query('UPDATE questions SET active = $2 WHERE id = $1 AND external_id IS NULL', [req.params.id, active]);
+    res.json({ changed: r.rowCount });
+  }));
+
   router.put('/internal/mistake-codes/:code', requireInternal, asyncHandler(async (req, res) => {
     const { title, description, example, remedialLesson } = z.object({ title: z.string().min(1).max(200), description: z.string().max(1000).optional(), example: z.string().max(1000).optional(), remedialLesson: z.string().max(4000).optional() }).parse(req.body);
     // "The mistake: ..." reads as part of a sentence, so the first letter is lower-cased unless it starts an acronym or code.

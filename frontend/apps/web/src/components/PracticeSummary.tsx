@@ -111,9 +111,10 @@ export function PracticeSummary({ result }: { result: PracticeResult }) {
       )}
 
       <div className="flex flex-col gap-2">
-        {result.kind === 'topic' ? <ButtonLink href={`/practice/${result.topic.id}`} full icon="bolt">Practise again</ButtonLink>
-          : <ButtonLink href="/review" full icon="refresh">Back to Review</ButtonLink>}
-        <ButtonLink href="/roadmap" variant="secondary" full icon="map">Back to the roadmap</ButtonLink>
+        <ButtonLink href="/home" full icon="home">Back to today’s plan</ButtonLink>
+        {result.kind === 'topic' ? <ButtonLink href={`/practice/${result.topic.id}`} variant="secondary" full icon="bolt">Practise again</ButtonLink>
+          : result.kind !== 'warmup' ? <ButtonLink href="/review" variant="secondary" full icon="refresh">Back to Review</ButtonLink> : null}
+        <ButtonLink href="/roadmap" variant="ghost" full icon="map">Open the roadmap</ButtonLink>
       </div>
     </div>
   );

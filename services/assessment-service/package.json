@@ -5,14 +5,15 @@
   "main": "src/index.js",
   "scripts": {
     "start": "node src/index.js",
-    "test:unit": "node test/engine.unit.js",
-    "test:e2e": "node e2e/baseline.e2e.js",
+    "test:unit": "node test/engine.unit.js && node test/design.unit.js && node test/exam.unit.js && node test/analysis.unit.js && node test/batch.unit.js",
+    "test:e2e": "node e2e/baseline.e2e.js && node e2e/tests.e2e.js && node e2e/exam.e2e.js && node e2e/results.e2e.js && node e2e/attempts.e2e.js && node e2e/batch.e2e.js",
     "dev": "node --watch src/index.js",
     "migrate:up": "node src/migrate.js up",
     "migrate:down": "node src/migrate.js down",
     "migrate:create": "node-pg-migrate create --migrations-dir migrations --migration-file-language js"
   },
   "dependencies": {
+    "exceljs": "^4.4.0",
     "express": "^4.21.2",
     "node-pg-migrate": "^7.9.1",
     "pg": "^8.13.1",

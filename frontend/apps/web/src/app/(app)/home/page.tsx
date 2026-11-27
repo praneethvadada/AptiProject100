@@ -1,115 +1,118 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { formatDateIST, type BaselineStatus, type ReviewView, type StudyPlan } from '@nebriqo/shared';
+import { missionText, type BaselineStatus, type DailyPlan, type LiveWhere, type StudyPlan } from '@nebriqo/shared';
 import { AccessCard } from '@/components/AccessCard';
 import { AttentionBanner } from '@/components/AttentionBanner';
+import { DayPlan } from '@/components/DayPlan';
+import { LightNotice } from '@/components/LightMode';
+import { SaveDay } from '@/components/SaveDay';
+import { MISSION_BUTTON } from '@/components/mission';
 import { Icon } from '@/components/Icon';
 import { Journey } from '@/components/Journey';
-import { Banner, ButtonLink, Chip } from '@/components/ui';
-import { BaselineReminder } from '@/components/BaselineReminder';
-import { ReviewReminder } from '@/components/ReviewReminder';
-import { getTopics, learnerContext, serverApi, ServerApiError } from '@/lib/server-api';
-import { greeting, minutesFor, nextLesson } from '@/lib/learning';
+import { Banner, ButtonLink, Card } from '@/components/ui';
+import { learnerContext, serverApi, ServerApiError } from '@/lib/server-api';
+import { greeting } from '@/lib/learning';
 
 export const metadata: Metadata = { title: 'Home' };
 
+/** Before the plan exists the day's mission is the next step towards it: the baseline, then building the plan. */
+function stepBefore(baseline: BaselineStatus | null, planned: boolean): { title: string; text: string; label: string; href: string } | null {
+  if (!baseline || baseline.state === 'not_ready' || planned) return null;
+  if (baseline.state === 'finished') return { title: 'Build your study plan', text: 'Your baseline is done. See where you start and get your plan week by week.', label: 'See where you start', href: '/baseline/result' };
+  if (baseline.state === 'in_progress') return { title: 'Your baseline test is running', text: 'The clock keeps going while you are away. Your saved answers are waiting.', label: 'Continue the test', href: '/baseline/test' };
+  if (baseline.state === 'between_parts') return { title: 'Finish your baseline test', text: `Part ${(baseline.stage ?? 1) + 1} starts when you are ready.`, label: 'Go to the next part', href: '/baseline/test' };
+  return { title: 'Take your baseline test', text: `${baseline.plan.questions} questions, ${baseline.plan.minutes} minutes, in ${baseline.plan.parts.length} parts. You can pause between parts.`, label: 'Start the baseline', href: '/baseline' };
+}
+
+/** Home (wireframe L1): where you are, today's mission and plan, the streak and one mistake to fix. */
 export default async function Home({ searchParams }: { searchParams: Promise<{ welcome?: string; joined?: string }> }) {
-  const [{ me, access }, allTopics, sp] = await Promise.all([learnerContext(), getTopics(), searchParams]);
-  // The reminders are extras: Home still opens if either service cannot be reached. A lost session still goes to sign-in.
+  const [{ me, access }, sp] = await Promise.all([learnerContext(), searchParams]);
+  // Home still opens if a service cannot be reached. A lost session still goes to sign-in.
   const optional = <T,>(path: string) => serverApi<T>(path).catch((e) => { if (e instanceof ServerApiError) return null; throw e; });
-  const [review, baseline, plan] = await Promise.all([optional<ReviewView>('/v1/review'), optional<BaselineStatus>('/v1/baseline'), optional<StudyPlan>('/v1/plan')]);
-  const tested = baseline?.state === 'finished';
+  const [baseline, plan, live] = await Promise.all([optional<BaselineStatus>('/v1/baseline'), optional<StudyPlan>('/v1/plan'), optional<LiveWhere>('/v1/live')]);
   const planned = plan?.built ? plan : null;
-  // With a plan, lessons are suggested in its order, and never for a topic already mastered or skipped.
-  const byId = new Map(allTopics.map((t) => [t.id, t]));
-  const topics = planned
-    ? planned.weeks.flatMap((w) => w.topics).filter((t) => t.status !== 'mastered' && t.status !== 'retained').flatMap((t) => byId.get(t.id) ?? [])
-    : allTopics;
-  const canStartNew = access.topicsPerWeek === null || access.topicsStartedThisWeek < access.topicsPerWeek;
-  const next = nextLesson(topics, canStartNew);
-  // On the free plan with this week's topics used, show topics already started first, then what opens next week, clearly marked.
-  const upcoming = topics
-    .filter((t) => t.lessonStatus === 'published' && t.chunksRead < t.chunksTotal && t.id !== next?.topic.id)
-    .sort((a, b) => Number(b.startedByMe) - Number(a.startedByMe))
-    .slice(0, 3);
-  const opensOn = formatDateIST(access.weekResetsOn, { weekday: 'long' });
+  const tested = baseline?.state === 'finished';
+  // If the plan cannot be read, do not ask for it to be built again.
+  const step = stepBefore(baseline, plan?.built !== false);
+  const day = step ? null : await optional<DailyPlan>('/v1/today');
   const welcome = sp.welcome === '1' || sp.welcome === 'joined';
   const firstName = me.firstName ?? 'there';
 
+  const about = step && !tested ? 'Your first step is the baseline test. It shows what you already know, so your plan skips it.'
+    : day?.week ? `Week ${day.week} of ${day.totalWeeks}.${day.topic ? ` Today is about ${day.topic.name}.` : ''}`
+      : [me.profile ? `Goal: ${me.profile.goalName}` : '', me.institution ? `${me.institution.cohortName}, ${me.institution.name}` : ''].filter(Boolean).join(' · ');
+
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-4">
+      <LightNotice />
       <div className="flex flex-col gap-1">
         <h1 className="m-0 text-[24px] font-bold">{welcome ? `Welcome, ${firstName}` : `${greeting()}, ${firstName}`}</h1>
-        <p className="m-0 text-[15px] text-slate">{me.profile ? `Goal: ${me.profile.goalName}` : ''}{me.institution ? ` · ${me.institution.cohortName}, ${me.institution.name}` : ''}</p>
+        <p className="m-0 text-[15px] text-slate">{about}</p>
       </div>
 
       {sp.joined === '1' && me.institution && <Banner kind="ok" title={`You have a place in ${me.institution.cohortName}`}>Your progress carried over, and every topic is open to you now.</Banner>}
       {access.attention && <AttentionBanner g={access.attention} />}
-      {review && <ReviewReminder review={review} />}
 
-      {/* If the plan cannot be read, do not ask for it to be built again. */}
-      {baseline && <BaselineReminder baseline={baseline} planBuilt={plan?.built !== false} />}
       <section className="card p-3" aria-label="Your path">
         <Journey at={planned ? 3 : tested ? 2 : 1} note={!planned && (!baseline || baseline.state === 'not_ready') ? 'Opens soon' : 'You are here'} />
-        <p className="m-0 mt-2 px-1 text-center text-[13px] text-slate">
-          {planned ? <>Week {planned.currentWeek} of {planned.totalWeeks} of your plan. <Link href="/roadmap" className="font-semibold text-violet">See your plan</Link></>
-            : tested ? <>You scored {baseline.percent}% in your baseline. <Link href="/baseline/result" className="font-semibold text-violet">See the result</Link></>
-            : !baseline || baseline.state === 'not_ready' ? 'Your baseline test is being prepared. Start with the lessons for your first weeks now; they count towards your plan.'
-              : 'Lessons and practice count towards your plan, before and after the test.'}
-        </p>
       </section>
 
-      {next ? (
-        <section aria-labelledby="mission" className="rounded-[14px] bg-violet p-5 text-white">
-          <p id="mission" className="m-0 text-sm font-semibold text-[#E9E3FF]">Today’s Mission</p>
-          <h2 className="m-0 mt-1 text-[22px] font-bold text-white">{next.resume ? `Continue ${next.topic.name}` : next.first ? `Read your first lesson: ${next.topic.name}` : `Next lesson: ${next.topic.name}`}</h2>
-          <p className="m-0 mt-1 text-[15px] text-[#F3F0FF]">
-            {next.resume ? `Part ${next.topic.chunksRead + 1} of ${next.topic.chunksTotal}. About ${minutesFor(next.topic.chunksTotal - next.topic.chunksRead)} minutes left.` : `${next.topic.chunksTotal} short parts, about ${minutesFor(next.topic.chunksTotal)} minutes, with one step for you to try in each worked example.`}
-          </p>
-          <ButtonLink href={`/learn/${next.topic.id}`} variant="on-dark" className="mt-4">{next.resume ? 'Continue the lesson' : 'Start the lesson'}</ButtonLink>
+      {step ? (
+        <section aria-labelledby="mission" className="mission-card on-dark rounded-[16px] bg-cosmos p-5 text-white">
+          <p className="m-0 flex items-center gap-2 text-[15px] font-semibold text-mint"><Icon name="star" size={18} />Today’s Mission</p>
+          <h2 id="mission" className="m-0 mt-2 text-[22px] font-bold leading-snug text-white">{step.title}</h2>
+          <p className="m-0 mt-2 text-[15px] text-[#CBD5E1]">{step.text}</p>
+          <Link href={step.href} className={MISSION_BUTTON}><Icon name="arrow" size={18} />{step.label}</Link>
         </section>
+      ) : day && day.total > 0 ? (
+        <DayPlan day={day} mission={{ title: day.topic?.name ?? 'Keep what you know fresh', text: missionText(day) }} />
       ) : (
-        <section className="card p-5">
-          {canStartNew && planned ? (
-            <>
-              <h2 className="m-0 text-lg font-semibold">No new lesson in your plan just now</h2>
-              <p className="m-0 mt-1 text-[15px] text-slate">Lessons are being added each week. Meanwhile, practise this week’s topics.</p>
-              <ButtonLink href="/roadmap" className="mt-3">Open your plan</ButtonLink>
-            </>
-          ) : canStartNew ? (
-            <>
-              <h2 className="m-0 text-lg font-semibold">You have read every lesson that is ready</h2>
-              <p className="m-0 mt-1 text-[15px] text-slate">New lessons are being added each week. Ask to be told when one is ready from its page in Lessons.</p>
-            </>
-          ) : (
-            <>
-              <h2 className="m-0 text-lg font-semibold">You have finished this week’s topics</h2>
-              <p className="m-0 mt-1 text-[15px] text-slate">Well done. Two new topics open on {opensOn}. Until then, reading a lesson again is a good way to make it stay.</p>
-            </>
-          )}
-        </section>
+        <Card className="flex flex-col gap-3">
+          <h2 className="m-0 text-lg font-semibold">{day ? 'Nothing is ready for today yet' : 'Today’s plan cannot be loaded'}</h2>
+          <p className="m-0 text-[15px] text-slate">{day ? 'Lessons and questions are being added each week. Your roadmap shows what is open.' : 'Try again in a moment. Your roadmap and lessons are still open.'}</p>
+          <ButtonLink href={day ? '/roadmap' : '/home'}>{day ? 'Open your roadmap' : 'Try again'}</ButtonLink>
+        </Card>
+      )}
+
+      {day && (
+        <Card className="flex items-center gap-3">
+          <span className="flex-none text-amber"><Icon name="bolt" size={26} /></span>
+          <div>
+            <p className="m-0 text-[17px] font-bold">{day.streak > 0 ? `${day.streak}-day streak` : 'Start a streak'}</p>
+            <p className="m-0 text-[14px] text-slate">Warm-up plus one more item each day</p>
+          </div>
+        </Card>
+      )}
+
+      {day && !step && <SaveDay day={day} />}
+
+      {live?.batch && (
+        <Link href="/live" className="card flex min-h-16 items-center justify-between gap-3 px-4 py-3 no-underline hover:border-violet">
+          <span className="flex flex-col"><span className="font-semibold">Join a live class</span><span className="text-[14px] text-slate">With the code your trainer shows</span></span>
+          <Icon name="arrow" size={18} className="flex-none text-violet" />
+        </Link>
+      )}
+
+      <Link href="/drills" className="card flex min-h-16 items-center justify-between gap-3 px-4 py-3 no-underline hover:border-violet">
+        <span className="flex flex-col"><span className="font-semibold">Speed drills</span><span className="text-[14px] text-slate">60-second sprints, shortcuts, and your speed by topic</span></span>
+        <Icon name="arrow" size={18} className="flex-none text-violet" />
+      </Link>
+
+      {day?.remedial && (
+        <Card className="flex flex-col gap-3">
+          <div className="flex gap-3">
+            <span className="mt-0.5 flex-none text-err"><Icon name="flag" size={22} /></span>
+            <div>
+              <p className="m-0 text-[17px] font-bold">One mistake to fix</p>
+              <p className="m-0 text-[15px] text-slate">You keep repeating this one: {day.remedial.title}.</p>
+            </div>
+          </div>
+          <ButtonLink href={`/review/lesson/${day.remedial.id}`} variant="secondary" full>Fix it now</ButtonLink>
+        </Card>
       )}
 
       <AccessCard me={me} access={access} />
-
-      {upcoming.length > 0 && (
-        <section aria-labelledby="up-next" className="flex flex-col gap-2">
-          <div className="flex items-center justify-between">
-            <h2 id="up-next" className="m-0 text-lg font-semibold">Up next</h2>
-            <Link href="/learn" className="inline-flex min-h-11 items-center font-semibold text-violet">All lessons</Link>
-          </div>
-          <ul className="m-0 flex list-none flex-col gap-2 p-0">
-            {upcoming.map((t) => (
-              <li key={t.id}>
-                <Link href={`/learn/${t.id}`} className="card flex min-h-14 items-center justify-between gap-3 px-4 py-3 no-underline hover:border-violet">
-                  <span className="flex flex-col"><span className="font-semibold">{t.name}</span><span className="text-[13px] text-slate">{t.track} · Week {t.week}</span></span>
-                  {t.chunksRead > 0 ? <Chip kind="reading">Part {t.chunksRead + 1} of {t.chunksTotal}</Chip> : !canStartNew && !t.startedByMe ? <Chip kind="wait">Opens {opensOn}</Chip> : <Icon name="arrow" size={18} className="text-violet" />}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+      {planned && <Link href="/roadmap" className="inline-flex min-h-11 items-center gap-1.5 self-center font-semibold text-violet">See your whole plan<Icon name="arrow" size={18} /></Link>}
     </div>
   );
 }

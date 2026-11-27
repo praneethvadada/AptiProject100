@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import katex from 'katex';
 import 'katex/dist/katex.min.css';
 import { Field, Notice, TextInput } from '../../components/ui';
+import { smallPicture } from './picture';
 
 export type Concept = { heading: string; text: string; order: number; recallQuestion: string; recallAnswer: string; diagram: { dataUrl: string; alt: string } | null };
 export type FormulaItem = { formula: string; meaning: string; example: string; order: number };
@@ -29,14 +30,16 @@ const Order = ({ value, onChange }: { value: number; onChange: (n: number) => vo
 export function ConceptForm({ value: c, onChange }: { value: Concept; onChange: (c: Concept) => void }) {
   const [problem, setProblem] = useState('');
   const set = (p: Partial<Concept>) => onChange({ ...c, ...p });
-  function pick(file?: File) {
+  const [size, setSize] = useState<number | null>(null);
+  async function pick(file?: File) {
     setProblem('');
     if (!file) return;
     if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) return setProblem('Choose a PNG, JPEG or WebP picture.');
-    if (file.size > 300 * 1024) return setProblem('The picture is larger than 300 KB. Make it smaller and try again.');
-    const r = new FileReader();
-    r.onload = () => set({ diagram: { dataUrl: String(r.result), alt: c.diagram?.alt ?? '' } });
-    r.readAsDataURL(file);
+    if (file.size > 10 * 1024 * 1024) return setProblem('The picture is larger than 10 MB. Choose a smaller one.');
+    const small = await smallPicture(file).catch(() => null);
+    if (!small) return setProblem('This picture could not be made small enough. Try a simpler or smaller one.');
+    setSize(small.kb);
+    set({ diagram: { dataUrl: small.dataUrl, alt: c.diagram?.alt ?? '' } });
   }
   return (
     <>
@@ -53,7 +56,7 @@ export function ConceptForm({ value: c, onChange }: { value: Concept; onChange: 
       </section>
       <section className="card">
         <h2 className="seth">Diagram (optional)</h2>
-        <Field label="Picture" hint="PNG, JPEG or WebP, up to 300 KB"><input className="input" type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => pick(e.target.files?.[0])} style={{ padding: 10 }} /></Field>
+        <Field label="Picture" hint={size ? `Saved at ${size} KB.` : 'PNG, JPEG or WebP. It is made smaller for students on slow connections.'}><input className="input" type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => void pick(e.target.files?.[0])} style={{ padding: 10 }} /></Field>
         {problem && <Notice tone="err">{problem}</Notice>}
         {c.diagram && (
           <>

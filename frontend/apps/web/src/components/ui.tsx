@@ -13,9 +13,12 @@ const variants: Record<Variant, string> = {
 };
 export function cls(...xs: (string | false | null | undefined)[]) { return xs.filter(Boolean).join(' '); }
 
-export function ButtonLink({ href, variant = 'primary', full, icon, children, className, ...rest }: { href: string; variant?: Variant; full?: boolean; icon?: IconName; children: ReactNode; className?: string; prefetch?: boolean }) {
+/** `fullPage` loads the address as a new page instead of switching inside the app. */
+export function ButtonLink({ href, variant = 'primary', full, icon, children, className, fullPage, ...rest }: { href: string; variant?: Variant; full?: boolean; icon?: IconName; children: ReactNode; className?: string; prefetch?: boolean; fullPage?: boolean }) {
+  const look = cls(base, variants[variant], full && 'w-full', className);
+  if (fullPage) return <a href={href} className={look}>{icon && <Icon name={icon} size={18} />}{children}</a>;
   return (
-    <Link href={href} className={cls(base, variants[variant], full && 'w-full', className)} {...rest}>
+    <Link href={href} className={look} {...rest}>
       {icon && <Icon name={icon} size={18} />}
       {children}
     </Link>

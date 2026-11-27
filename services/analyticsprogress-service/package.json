@@ -10,7 +10,7 @@
     "migrate:down": "node src/migrate.js down",
     "migrate:create": "node-pg-migrate create --migrations-dir migrations --migration-file-language js",
     "test": "node --test test/",
-    "test:e2e": "node e2e/locks.e2e.js && node e2e/plan.e2e.js"
+    "test:e2e": "node e2e/locks.e2e.js && node e2e/plan.e2e.js && node e2e/today.e2e.js && node e2e/dashboard.e2e.js"
   },
   "dependencies": {
     "express": "^4.21.2",

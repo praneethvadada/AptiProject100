@@ -26,7 +26,12 @@ app.use(express.json({ limit: '1mb' }));
 
 app.use(require('./v1'));
 app.use(require('./openings')(pool)); // R-05: trainers open topics early, with a reason
-app.use(require('./plan')(pool));     // R-07: placement from the baseline, and the study plan
+const plans = require('./plan')(pool);   // R-07: placement from the baseline, and the study plan
+app.use(plans.router);
+app.use(require('./today')(pool, plans)); // R-08: the daily plan
+const speeds = require('./speed')(pool);  // R-14: the speed report
+app.use(speeds.router);
+app.use(require('./dashboard')(pool, plans, speeds)); // R-15: the student's progress page
 
 app.get('/health', (_req, res) => res.json({ service: SERVICE_NAME, status: 'UP', uptime: process.uptime(), timestamp: new Date().toISOString() }));
 app.get('/health/ready', async (_req, res) => {
@@ -244,10 +249,12 @@ const doneSchema = z.object({
   userId: z.string().uuid(), topicSlug: z.string(), sessionId: z.string().uuid(),
   pace: stageEnum.default('steady'),
   topicQuestions: z.number().int().min(0).optional(),   // how many questions the topic has, so a small topic can still be reviewed
+  kind: z.enum(['topic', 'review', 'mistakes', 'contrast', 'warmup']).default('topic'),   // the kind of session (daily plan, R-08)
   reviewable: z.boolean().default(true),                // false for work on old mistakes: it cannot count as the topic's spaced review
   answers: z.array(z.object({
     questionNo: z.number().int(), correct: z.boolean(), sure: z.boolean(), seconds: z.number().int(),
     level: z.number().int().min(1).max(3).default(1), mistakeCode: z.string().nullable().optional(), mistakeTitle: z.string().nullable().optional(),
+    answeredAt: z.string().datetime().optional(),     // when it was given: earlier than now for answers held on the phone (R-16)
   })).min(1),
 });
 
@@ -276,9 +283,9 @@ app.post('/internal/practice-completed', requireInternal, asyncHandler(async (re
     let added = 0, correct = 0;
     for (const a of b.answers) {
       const r = await db.query(
-        `INSERT INTO answer_log (user_id, topic_slug, session_id, question_no, correct, sure, seconds, mistake_code, mistake_title, pace, level)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) ON CONFLICT (session_id, question_no) DO NOTHING`,
-        [b.userId, t.slug, b.sessionId, a.questionNo, a.correct, a.sure, a.seconds, a.mistakeCode ?? null, a.mistakeTitle ?? null, b.pace, a.level]);
+        `INSERT INTO answer_log (user_id, topic_slug, session_id, question_no, correct, sure, seconds, mistake_code, mistake_title, pace, level, session_kind, created_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12, LEAST(coalesce($13::timestamptz, now()), now())) ON CONFLICT (session_id, question_no) DO NOTHING`,
+        [b.userId, t.slug, b.sessionId, a.questionNo, a.correct, a.sure, a.seconds, a.mistakeCode ?? null, a.mistakeTitle ?? null, b.pace, a.level, b.kind, a.answeredAt ?? null]);
       if (r.rowCount) { added++; if (a.correct) correct++; }
     }
     await db.query(
