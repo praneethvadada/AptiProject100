@@ -39,6 +39,11 @@ const DEFS = [
   { key: 'plan.minutesPerTopic', group: 'Study plan', label: 'Minutes to learn a topic', help: 'Used to fit the plan to the batch\'s hours a week.', type: 'int', min: 5, max: 120, def: 15, levels: PROGRAMME, assumed: true },
   { key: 'plan.minutesQuickReview', group: 'Study plan', label: 'Minutes for a quick review', type: 'int', min: 1, max: 60, def: 6, levels: PROGRAMME, assumed: true },
   { key: 'plan.newLearningShare', group: 'Study plan', label: 'Share of study time for new topics', help: 'The rest is warm-up and review (about 25 of 50 minutes a day).', type: 'ratio', def: 0.5, levels: PROGRAMME, assumed: true },
+  { key: 'speed.minAnswers', group: 'Speed report', label: 'Answers needed to flag a topic', type: 'int', min: 3, max: 30, def: 8, levels: PROGRAMME, assumed: true },
+  { key: 'speed.accurateAt', group: 'Speed report', label: 'Accurate: at least', type: 'ratio', def: 0.8, levels: PROGRAMME, assumed: true },
+  { key: 'speed.slowAbove', group: 'Speed report', label: 'Slow: more than (× target time)', help: 'Accurate but slower than this is flagged for speed drills.', type: 'number', min: 0.5, max: 5, def: 1, levels: PROGRAMME, assumed: true },
+  { key: 'speed.carelessBelow', group: 'Speed report', label: 'Careless: accuracy below', type: 'ratio', def: 0.6, levels: PROGRAMME, assumed: true },
+  { key: 'speed.fastBelow', group: 'Speed report', label: 'Fast: less than (× target time)', help: 'Careless and faster than this is flagged for checking habits.', type: 'number', min: 0.1, max: 2, def: 0.8, levels: PROGRAMME, assumed: true },
   { key: 'unlock.requiredLevel', group: 'Unlocking', label: 'A topic opens when its prerequisites reach', help: 'Practised by default. Choose Mastered for a strict programme.', type: 'enum', options: ['practised', 'mastered'], def: 'practised', levels: PROGRAMME },
 
   { key: 'pace.multipliers.learning', group: 'Pace stages', label: 'Learning (× target time)', help: 'The spec gives no figure for Learning; it has no timer in practice.', type: 'number', min: 0.1, max: 10, def: 2, levels: ALL, assumed: true },

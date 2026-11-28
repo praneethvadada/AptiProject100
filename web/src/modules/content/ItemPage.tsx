@@ -11,7 +11,7 @@ type Item = { id: string; type: ItemType; topicSlug: string; status: Status; ver
 type History = { at: string; action: string; version: number; note: string | null; byName: string | null; you: boolean };
 export type ItemView = { item: Item; history: History[]; actions: string[]; approveRefusal: string | null; problems: { field: string; message: string }[] };
 
-const ACTION_WORD: Record<string, string> = { created: 'Created', imported: 'Imported from Excel', edited: 'Changed', submitted: 'Sent for review', approved: 'Approved', sent_back: 'Sent back', rejected: 'Rejected', new_version: 'New version started', withdrawn: 'Withdrawn from students', deleted: 'Deleted' };
+const ACTION_WORD: Record<string, string> = { created: 'Created', imported: 'Imported from Excel', edited: 'Changed', submitted: 'Sent for review', approved: 'Approved', sent_back: 'Sent back', rejected: 'Rejected', new_version: 'New version started', withdrawn: 'Withdrawn from students', deleted: 'Deleted', reported: 'Hidden after student reports' };
 const RIGHTS: Record<string, string> = { owned: 'Owned by CCC', licensed: 'Licensed', reference_only: 'Reference only (never shown to students)' };
 const when = (iso: string) => new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 

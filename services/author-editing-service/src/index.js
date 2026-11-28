@@ -23,11 +23,15 @@ app.get('/health/ready', async (_req, res) => {
   }
 });
 
+const reports = require('./routes/reports');
+app.use(reports.internalRoutes(pool));   // problems passed on by practice (internal)
+
 // Everything below is for the content team only (the gateway checks this too).
 const CONTENT_ROLES = ['content_author', 'content_reviewer', 'admin'];
 app.use(requireUser, (req, _res, next) => (CONTENT_ROLES.includes(req.user.role) ? next() : next(new ApiError(403, 'FORBIDDEN', 'Only the content team can use the content studio'))));
 app.use(require('./routes/import')(pool));
 app.use(require('./routes/items')(pool));
+app.use(reports.reviewRoutes(pool));      // reported problems, for reviewers
 
 app.use((_req, res) => res.status(404).json({ error: 'Not found', code: 'NOT_FOUND' }));
 app.use(errorHandler);

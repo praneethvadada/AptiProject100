@@ -31,6 +31,9 @@ export default function AboutYou() {
   const [targetDate, setTargetDate] = useState('');
   const [hours, setHours] = useState<string>('5');
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [typedCode, setTypedCode] = useState('');
+  const [typedReg, setTypedReg] = useState('');
+  const [askCode, setAskCode] = useState(false);
   const [failure, setFailure] = useState<ApiFailure | null>(null);
   const [busy, setBusy] = useState(false);
   const errorSummary = useRef<HTMLDivElement>(null);
@@ -88,8 +91,8 @@ export default function AboutYou() {
           institutionText: !batch && institution.trim() ? institution.trim() : undefined,
           targetDate: !batch && targetDate ? targetDate : undefined,
           hoursPerWeek: batch ? undefined : Number(hours),
-          joinCode: batch ? code : undefined,
-          registrationNumber: batch ? reg : undefined,
+          joinCode: batch ? code : typedCode.trim() || undefined,
+          registrationNumber: batch ? reg : typedReg.trim() || undefined,
         },
       });
       if (r.next === 'guardian') { router.replace('/join/guardian'); return; }
@@ -99,7 +102,9 @@ export default function AboutYou() {
     } catch (err) {
       key.current = newKey();
       if (err instanceof ApiFailure && err.code === 'validation_failed' && err.body.details?.fields) {
-        setErrors(err.body.details.fields as Record<string, string>);
+        const fields = err.body.details.fields as Record<string, string>;
+        setErrors(fields);
+        if (!batch && (fields.joinCode || fields.registrationNumber)) setAskCode(true);
         requestAnimationFrame(() => errorSummary.current?.focus());
       } else if (err instanceof ApiFailure) setFailure(err);
     } finally { setBusy(false); }
@@ -170,6 +175,13 @@ export default function AboutYou() {
                 <PillChoice name="hours" legend="Hours a week" value={hours} onChange={setHours} options={HOURS_OPTIONS.map((h) => ({ value: String(h), label: `${h} hours` }))} />
                 <p className="m-0 text-[13px] text-slate">{hoursHint(Number(hours))}</p>
               </div>
+            </>
+          )}
+
+          {!batch && askCode && (
+            <>
+              <Field id="joinCode" label="Join code" autoCapitalize="characters" autoComplete="off" value={typedCode} onChange={(e) => setTypedCode(e.target.value)} error={errors.joinCode} hint="From your college. It looks like NEB-VJA-27." />
+              <Field id="registrationNumber" label="Roll or registration number" autoCapitalize="characters" autoComplete="off" value={typedReg} onChange={(e) => setTypedReg(e.target.value)} error={errors.registrationNumber} hint="As on your college’s list." />
             </>
           )}
 

@@ -1,6 +1,7 @@
 // Prerequisite locks and early open through the gateway (stack must be running):  node e2e/locks.e2e.js
 // Temporarily assigns the dummy trainer to a batch, opens and withdraws topics, and puts everything back.
 const fs = require('fs'), path = require('path'), { execFileSync } = require('child_process'), crypto = require('crypto');
+const DUMMY = require('../../../scripts/dummy-accounts');
 const ROOT = path.join(__dirname, '..', '..', '..');
 const env = Object.fromEntries(fs.readFileSync(path.join(ROOT, '.env'), 'utf8').split('\n').filter((l) => l.includes('=')).map((l) => [l.split('=')[0], l.slice(l.indexOf('=') + 1).trim()]));
 const GW = 'http://localhost:18080';
@@ -20,8 +21,8 @@ const open = (t, body) => call('/api/analyticsprogress/openings', 'POST', t, bod
 
 (async () => {
   const A = (await call('/api/auth/login', 'POST', null, { email: env.ADMIN_EMAIL, password: env.ADMIN_PASSWORD })).json.accessToken;
-  const T = (await call('/api/auth/login', 'POST', null, { email: 'trainer@apti.local', password: 'Demo@12345' })).json.accessToken;
-  const trainerId = psql('auth-service-db', 'auth_db', "select id from users where email='trainer@apti.local'");
+  const T = (await call('/api/auth/login', 'POST', null, { email: DUMMY.STAFF.trainer, password: DUMMY.PASSWORD })).json.accessToken;
+  const trainerId = psql('auth-service-db', 'auth_db', `select id from users where email='${DUMMY.STAFF.trainer}'`);
   const students = psql('auth-service-db', 'auth_db', "select id, batch_id, right(mobile, 10) from users where role='student' and batch_id is not null order by created_at").split('\n').map((l) => l.split('|'));
   const [studentId, batchId, mobile] = students[0];
   const [otherStudent, otherBatch] = students.find((s) => s[1] !== batchId) ?? [];

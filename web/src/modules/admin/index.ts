@@ -16,6 +16,8 @@ export const adminModule: ConsoleModule = {
     { to: '/app/roadmap', label: 'Roadmap', icon: 'star' },
     { to: '/app/settings', label: 'Mastery and speed', icon: 'chart' },
     { to: '/app/patterns', label: 'Company patterns', icon: 'shield' },
+    { to: '/app/tests', label: 'Tests', icon: 'tests' },
+    { to: '/app/results', label: 'Batch results', icon: 'chart' },
   ],
   Routes: AdminRoutes,
 };

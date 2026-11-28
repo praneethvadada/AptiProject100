@@ -5,8 +5,8 @@
   "main": "src/index.js",
   "scripts": {
     "start": "node src/index.js",
-    "test:unit": "node test/seed.unit.js && node test/mistakes.unit.js",
-    "test:e2e": "node e2e/practice.e2e.js && node e2e/review.e2e.js",
+    "test:unit": "node test/seed.unit.js && node test/mistakes.unit.js && node test/warmup.unit.js && node test/drills.unit.js && node test/answered.unit.js",
+    "test:e2e": "node e2e/practice.e2e.js && node e2e/review.e2e.js && node e2e/drills.e2e.js && node e2e/reports.e2e.js && node e2e/offline.e2e.js",
     "dev": "node --watch src/index.js",
     "migrate:up": "node src/migrate.js up",
     "migrate:down": "node src/migrate.js down",

@@ -1,6 +1,7 @@
 // Settings API through the gateway (stack must be running):  node test/settings.e2e.js
 // Changes real settings, checks them, and puts everything back. The internal endpoint is called from inside the content-service container.
 const fs = require('fs'), path = require('path'), { execFileSync } = require('child_process');
+const DUMMY = require('../../../scripts/dummy-accounts');
 const ROOT = path.join(__dirname, '..', '..', '..');
 const env = Object.fromEntries(fs.readFileSync(path.join(ROOT, '.env'), 'utf8').split('\n').filter((l) => l.includes('=')).map((l) => [l.split('=')[0], l.slice(l.indexOf('=') + 1).trim()]));
 const GW = 'http://localhost:18080/api';
@@ -20,7 +21,7 @@ const target = (j, slug) => j.targets.find((t) => t.slug === slug);
 
 (async () => {
   const A = (await call('auth', 'POST', '/login', null, { email: env.ADMIN_EMAIL, password: env.ADMIN_PASSWORD })).json.accessToken;
-  const T = (await call('auth', 'POST', '/login', null, { email: 'trainer@apti.local', password: 'Demo@12345' })).json.accessToken;
+  const T = (await call('auth', 'POST', '/login', null, { email: DUMMY.STAFF.trainer, password: DUMMY.PASSWORD })).json.accessToken;
   const row = sh('docker', ['compose', 'exec', '-T', 'auth-service-db', 'psql', '-U', 'postgres', '-d', 'auth_db', '-At', '-F', ' ', '-c', "select id, batch_id from users where role='student' and batch_id is not null limit 1"]).split(' ');
   const [studentId, batchId] = row.length === 2 ? row : [null, null];
 

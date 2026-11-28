@@ -4,7 +4,9 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import type { Lesson, TopicCard, PracticeTopic, PracticeSession } from '@nebriqo/shared';
 import { api, ApiFailure } from '@/lib/api';
-import { flushProgress, isSavedOffline, queueProgress, saveLessonOffline } from '@/lib/offline';
+import { isSavedOffline, saveLessonOffline } from '@/lib/offline';
+import { flush, hold } from '@/lib/outbox';
+import { useStudent } from './Offline';
 import { BlankStep } from './BlankStep';
 import { Diagram, FormulaCard, RecallCards, SolvedExample } from './LessonParts';
 import { LevelChip } from './LevelChip';
@@ -26,6 +28,7 @@ type View =
 /** L5 Lesson, L6 Lesson in preparation, S4 Weekly limit on the free plan, S10 In preparation, L5-S1 Saved for offline. */
 export function LessonView({ topicId, startPart }: { topicId: string; startPart?: number }) {
   const router = useRouter();
+  const userId = useStudent();
   const [view, setView] = useState<View>({ s: 'loading' });
   const [index, setIndex] = useState(0);
   const [finished, setFinished] = useState(false);
@@ -47,7 +50,9 @@ export function LessonView({ topicId, startPart }: { topicId: string; startPart?
   const load = useCallback(async () => {
     setView({ s: 'loading' });
     try {
-      const lesson = await api<Lesson>(`/v1/content/topics/${topicId}/lesson`);
+      // In light mode the pictures are left out until asked for.
+      const light = document.documentElement.hasAttribute('data-light') ? '?light=1' : '';
+      const lesson = await api<Lesson>(`/v1/content/topics/${topicId}/lesson${light}`);
       const last = lesson.chunks.length - 1;
       const wanted = startPart !== undefined && startPart >= 0 && startPart <= last ? startPart : null;
       setIndex(wanted ?? (lesson.progress.completed ? 0 : Math.min(lesson.progress.lastChunkOrder, Math.max(last, 0))));
@@ -63,22 +68,23 @@ export function LessonView({ topicId, startPart }: { topicId: string; startPart?
 
   useEffect(() => { void load(); }, [load]);
   useEffect(() => {
-    const update = () => { setOnline(navigator.onLine); if (navigator.onLine) void flushProgress(sendProgress); };
+    const update = () => setOnline(navigator.onLine);
     update();
     window.addEventListener('online', update); window.addEventListener('offline', update);
     void isSavedOffline(topicId).then(setSaved).catch(() => undefined);
     return () => { window.removeEventListener('online', update); window.removeEventListener('offline', update); };
-  }, [topicId, sendProgress]);
+  }, [topicId]);
 
   async function record(chunkOrder: number, completed = false): Promise<boolean> {
-    if (!navigator.onLine) { queueProgress({ topicId, chunkOrder, completed }); return true; }
+    const keep = () => { hold(userId, { type: 'progress', topicId, body: { chunkOrder, ...(completed ? { completed } : {}) } }); void flush(userId); };
+    if (!navigator.onLine) { keep(); return true; }
     try { await sendProgress({ topicId, chunkOrder, completed }); return true; }
     catch (e) {
       if (e instanceof ApiFailure && e.code === 'weekly_topic_limit') {
         setView({ s: 'limit', topicName: String(e.body.details?.topicName ?? 'This topic'), message: e.message, started: Number(e.body.details?.started ?? 2) });
         return false;
       }
-      queueProgress({ topicId, chunkOrder, completed }); // network trouble: keep the place and move on
+      keep(); // network trouble: keep the place and move on
       return true;
     }
   }
@@ -114,7 +120,7 @@ export function LessonView({ topicId, startPart }: { topicId: string; startPart?
     <article className="flex min-w-0 flex-col gap-4" aria-labelledby="lesson-title">
       <div className="flex items-center justify-between gap-2">
         <Link href="/learn" className="inline-flex min-h-11 items-center gap-1.5 font-semibold text-violet"><Icon name="back" size={18} />Lessons</Link>
-        <SaveOffline topicId={topicId} saved={saved} onSaved={() => setSaved(true)} />
+        <SaveOffline topicId={topicId} name={lesson.topicName} saved={saved} onSaved={() => setSaved(true)} />
       </div>
       <div>
         <p className="m-0 text-[13px] text-slate">{lesson.track} · Week {lesson.week}</p>
@@ -152,7 +158,7 @@ export function LessonView({ topicId, startPart }: { topicId: string; startPart?
         {mark?.note && <p className="m-0 mb-3 rounded-lg bg-lav px-3 py-2 text-[14px] text-ink"><span className="font-semibold">Your note: </span>{mark.note}</p>}
         <LessonText body={chunk.body} />
         {chunk.formula && chunk.formula.split('\n').map((f, i) => <Formula key={i} tex={f} />)}
-        {chunk.diagram && <Diagram diagram={chunk.diagram} />}
+        {chunk.diagram && <Diagram key={chunk.id} diagram={chunk.diagram} topicId={topicId} part={chunk.order} />}
         {chunk.recall && <RecallCards key={chunk.id} recall={chunk.recall} />}
         {chunk.formulas && <FormulaCard key={chunk.id} formulas={chunk.formulas} />}
         {chunk.example && <SolvedExample key={chunk.id} example={chunk.example} />}
@@ -222,14 +228,15 @@ function BookmarkSheet({ topicId, partOrder, partTitle, topicName, current, onCl
   );
 }
 
-function SaveOffline({ topicId, saved, onSaved }: { topicId: string; saved: boolean; onSaved: () => void }) {
+function SaveOffline({ topicId, name, saved, onSaved }: { topicId: string; name: string; saved: boolean; onSaved: () => void }) {
+  const userId = useStudent();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   if (saved) return <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-ok" role="status"><Icon name="check" size={16} />Saved for offline</span>;
   return (
     <Button variant="ghost" loading={busy} icon={failed ? 'alert' : 'phone'} onClick={async () => {
       setBusy(true); setFailed(false);
-      try { if (await saveLessonOffline(topicId)) onSaved(); else setFailed(true); } catch { setFailed(true); } finally { setBusy(false); }
+      try { if (await saveLessonOffline(userId, topicId, name)) onSaved(); else setFailed(true); } catch { setFailed(true); } finally { setBusy(false); }
     }}>{failed ? 'Could not save. Try again' : 'Save for offline'}</Button>
   );
 }

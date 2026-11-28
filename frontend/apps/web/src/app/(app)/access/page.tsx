@@ -17,8 +17,9 @@ export default async function AccessPage() {
     return (
       <div className="flex flex-col gap-4">
         <h1 className="m-0 text-[24px] font-bold">Your access has paused</h1>
-        <Banner kind="warn" title="Your guardian has withdrawn their agreement">We have stopped keeping your learning, as the law asks. If this was a mistake, ask your guardian to agree again from their phone.</Banner>
-        <p className="m-0 text-[15px]">Your learning will be erased within 30 days unless your guardian agrees again before then.</p>
+        <Banner kind="warn" title="Your guardian has withdrawn their agreement">We have stopped keeping your learning, as the law asks. If this was a mistake, send your guardian a new request.</Banner>
+        <p className="m-0 text-[15px]">To have what was saved erased, write to support@nebriqo.com.</p>
+        <ButtonLink href="/join/guardian" fullPage>Ask my guardian again</ButtonLink>
       </div>
     );
   }

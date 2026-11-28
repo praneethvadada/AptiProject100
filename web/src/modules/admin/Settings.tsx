@@ -18,7 +18,7 @@ const LEVELS: { value: Level; label: string; blurb: string }[] = [
   { value: 'student', label: 'One student', blurb: 'The most specific level: it beats the batch, the company and everyone.' },
 ];
 const SOURCE: Record<string, string> = { default: 'the specification default', app: 'the default for everyone', company: 'the company', batch: 'the batch', student: 'this student' };
-const GROUP_ORDER = ['Target company', 'Practised', 'Mastered', 'Retained', 'Spaced review', 'Mistakes', 'Placement', 'Study plan', 'Unlocking', 'Pace stages'];
+const GROUP_ORDER = ['Target company', 'Practised', 'Mastered', 'Retained', 'Spaced review', 'Mistakes', 'Placement', 'Study plan', 'Unlocking', 'Pace stages', 'Speed report'];
 const ENUM_LABEL: Record<string, string> = { learning: 'Learning', steady: 'Steady', test: 'Test pace', exam_ready: 'Exam ready', practised: 'Practised', mastered: 'Mastered' };
 const pct = (v: number) => Math.round(v * 1000) / 10;
 

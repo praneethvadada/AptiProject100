@@ -1,6 +1,7 @@
 'use client';
 import { useId, useState } from 'react';
 import { sameAnswer, type LessonChunk } from '@nebriqo/shared';
+import { api, ApiFailure } from '@/lib/api';
 import { Formula } from './Formula';
 import { Banner, Button, cls } from './ui';
 import { Icon } from './Icon';
@@ -8,11 +9,24 @@ import { Icon } from './Icon';
 type Part<K extends keyof LessonChunk> = NonNullable<LessonChunk[K]>;
 
 /** A picture that explains the idea, with the same thing in words under it. */
-export function Diagram({ diagram }: { diagram: Part<'diagram'> }) {
+export function Diagram({ diagram, topicId, part }: { diagram: Part<'diagram'>; topicId: string; part: number }) {
+  // In light mode the lesson arrives without the picture; it is fetched only if the student asks (R-16).
+  const [src, setSrc] = useState(diagram.src);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function load() {
+    setBusy(true); setError(null);
+    try { setSrc((await api<{ src: string }>(`/v1/content/topics/${topicId}/parts/${part}/diagram`)).src); }
+    catch (e) { setError(e instanceof ApiFailure ? e.message : 'The picture did not load.'); }
+    finally { setBusy(false); }
+  }
   return (
     <figure className="m-0 mt-3 flex flex-col gap-2">
-      {/* eslint-disable-next-line @next/next/no-img-element -- a small picture stored with the lesson, so it also works offline */}
-      <img src={diagram.src} alt={diagram.alt} className="h-auto max-h-80 w-full rounded-xl border border-line bg-white object-contain p-2" />
+      {src
+        // eslint-disable-next-line @next/next/no-img-element -- a small picture stored with the lesson, so it also works offline
+        ? <img src={src} alt={diagram.alt} className="h-auto max-h-80 w-full rounded-xl border border-line bg-white object-contain p-2" />
+        : <Button variant="secondary" icon="doc" loading={busy} onClick={() => void load()}>Show the picture{diagram.kb ? ` (${diagram.kb} KB)` : ''}</Button>}
+      {error && <p role="alert" className="m-0 text-[14px] font-medium text-err">{error}</p>}
       <figcaption className="text-[14px] text-slate">{diagram.alt}</figcaption>
     </figure>
   );

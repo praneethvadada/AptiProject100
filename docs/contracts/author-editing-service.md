@@ -32,12 +32,25 @@ On approval the service publishes **inside the same transaction**: a question go
 | `GET /stats`, `GET /history` | Home counts; change log across content (reviewer, admin) |
 | `GET /import/template`, `POST /import` (multipart `file`, `rights?`, `sourceTitle?`) | Excel question bank |
 
+## Reported problems (R-15, RA-04)
+Practice sends reports to `POST /internal/reports` (internal key). One open report per student and question; a second one updates it.
+- **3 different students** with an open report hide the question. A studio question is unpublished and, if it was approved, returns to the review queue flagged `REPORTED` (history: `reported`). A sample question is switched off.
+- Reviewers and admins (console **Reported problems**):
+
+| Call | What |
+|---|---|
+| `GET /reports` | Open reports grouped by question: hidden ones first, then the most reported |
+| `POST /reports/:questionId/resolve` `{ action: dismiss \| switch_off }` | `dismiss` closes the reports (a hidden sample comes back); `switch_off` retires a sample. A hidden studio question is decided on the item instead (`409 DECIDE_ON_ITEM`), as is withdrawing a studio question |
+
+Approving, rejecting or withdrawing an item closes its reports. `GET /stats` includes `reportedQuestions`.
+**To confirm with CCC:** the figure of 3. Students are not told what was decided.
+
 ## Excel import (EX-10)
 Columns: `section, topic, difficulty, question, option_a…option_e, answer, misconception_a…misconception_e, solution, hint, shortcut, data_set_id, exam_tag`; data blocks on a sheet named `DataSets` (`data_set_id, data`; this second-sheet layout is our assumption). `topic` is a code (`Q9`), id or name; `difficulty` Easy/Medium/Hard (blank = Easy); a wrong option's misconception is a code, or `careless`.
 Required: topic, question, option_a to option_d, answer. Rows missing them, with an invalid answer, an unknown topic or data set, or repeating existing wording are **skipped and listed by row number**. The rest enter the review queue; anything still incomplete (for example an unknown mistake code) is flagged and blocks approval until fixed. At most 2,000 rows and 10 MB.
 
 ## Not built yet
-Maths notation and images inside **questions** (lessons have both); source library and licence end dates (A-20); question templates (A-21); AI drafting (A-25); contrast questions on mistakes; report-a-problem; question statistics.
+Maths notation and images inside **questions** (lessons have both); source library and licence end dates (A-20); question templates (A-21); AI drafting (A-25); contrast questions on mistakes; reports from lesson items and tests, or by trainers; question statistics.
 
 ## Tests
-`npm run test:unit` (rules and Excel reader; runs inside the service container) and `npm run test:e2e` (the whole flow through the gateway with temporary author and reviewer accounts, including a student practising the result; cleans up).
+`npm run test:unit` (rules and Excel reader; runs inside the service container) and `npm run test:e2e` (the whole flow through the gateway with temporary author and reviewer accounts, including a student practising the result; cleans up). Problem reports are tested by `quizpractice-service/e2e/reports.e2e.js`.

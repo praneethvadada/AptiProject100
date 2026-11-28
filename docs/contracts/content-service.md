@@ -55,6 +55,7 @@ Four levels, least to most specific: **app -> company -> batch -> student; the m
 | `mistakes.repeatCount / windowDays / clearStreak` | 3 times / 14 days / 3 in a row | app, batch |
 | `placement.testOut.accuracy / minQuestions`, `placement.quickReview.accuracy`, `placement.foundationsSkip.accuracy` | 80% / 2 / 50% / 80% (assumed) | app, batch |
 | `plan.minutesPerTopic / minutesQuickReview / newLearningShare` | 15 / 6 / 50% (assumed) | app, batch |
+| `speed.minAnswers / accurateAt / slowAbove / carelessBelow / fastBelow` | 8 / 80% / ×1 / 60% / ×0.8 (assumed) | app, batch |
 | `unlock.requiredLevel` | practised (`mastered` for a strict programme) | app, batch |
 | `pace.multipliers.learning / steady / test / exam_ready` | 2.0 (assumed) / 1.5 / 1.0 / 0.8 | all four |
 | `pace.advance.accuracy / window` | 80% / 20 | all four |

@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { CATEGORY_LABEL, formatDateIST } from '@nebriqo/shared';
+import { LightSetting } from '@/components/LightMode';
 import { SignOut } from '@/components/SignOut';
 import { Card } from '@/components/ui';
 import { Icon } from '@/components/Icon';
@@ -30,6 +31,7 @@ export default async function Account() {
       <nav aria-label="Account" className="card divide-y divide-line p-0">
         {links.map(([h, l]) => <Link key={h} href={h} className="flex min-h-14 items-center justify-between px-4 font-semibold no-underline">{l}<Icon name="arrow" size={18} className="text-violet" /></Link>)}
       </nav>
+      <LightSetting />
       <p className="m-0 text-[13px] text-slate">To change your details, download a copy of your data or delete your account, write to support@nebriqo.com. These move into this page soon.</p>
       <SignOut />
     </div>

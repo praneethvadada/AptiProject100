@@ -70,8 +70,8 @@ There is **no SMS/email provider connected yet**: with `OTP_DEV_MODE=true` (defa
 | Check join code | `POST /join-codes/check` `{code, registrationNumber?}` | errors: `JOIN_CODE_NOT_FOUND`, `JOIN_CODE_ENDED`, `JOIN_PLACES_FULL`, `JOIN_NOT_ON_LIST` |
 | Create account | `POST /learners/register` | needs `signupToken`; under-18 needs `guardianMobile` (not the learner's own number) |
 | Add another code later | `POST /me/join-code` | authenticated |
-| Guardian status (learner) | `GET /me/consent`, `POST /me/consent/resend` | pending / granted / declined / expired |
-| Guardian page | `GET /guardian/consent/:token`, `POST .../otp`, `POST .../respond` | link valid 7 days; agreeing needs the guardian's own code |
+| Guardian status (learner) | `GET /me/consent`, `POST /me/consent/resend` | pending / granted / declined / expired / withdrawn |
+| Guardian page | `GET /guardian/consent/:token`, `POST .../otp`, `POST .../respond`, `POST .../withdraw` | link valid 7 days; agreeing and withdrawing need the guardian's own code |
 | Enquiry form | `POST /enquiries` | admin reads them at `GET /admin/enquiries` |
 | Admin join codes | `POST/GET /admin/join-codes`, `PATCH/DELETE /admin/join-codes/:id` | code is generated if omitted; `requiresRegistration` checks the learner's registration number against the college's master roll list |
 

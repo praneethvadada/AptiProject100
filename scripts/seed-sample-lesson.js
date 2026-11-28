@@ -2,6 +2,7 @@
 // Written as the admin and approved by the dummy reviewer (nobody approves their own work). Safe to run again.
 //   node scripts/seed-sample-lesson.js
 const fs = require('fs'), path = require('path');
+const DUMMY = require('./dummy-accounts');
 const env = Object.fromEntries(fs.readFileSync(path.join(__dirname, '..', '.env'), 'utf8').split('\n').filter((l) => l.includes('=')).map((l) => [l.split('=')[0], l.slice(l.indexOf('=') + 1).trim()]));
 const GW = `http://localhost:${env.GATEWAY_PORT || 18080}/api`;
 const SOURCE = 'SAMPLE lesson (F2)';
@@ -33,7 +34,7 @@ const login = async (email, password) => {
 
 (async () => {
   const admin = await login(env.ADMIN_EMAIL, env.ADMIN_PASSWORD);
-  const reviewer = await login('reviewer@apti.local', 'Demo@12345'); // dummy account from seed-dummy-accounts.js
+  const reviewer = await login(DUMMY.STAFF.reviewer, DUMMY.PASSWORD);
   const have = await call(`/author-editing/items?topic=${TOPIC}&limit=100`, 'GET', admin);
   if (have.status !== 200) throw new Error(`The content studio is not reachable (${have.status}). Is the stack running?`);
   const existing = [];

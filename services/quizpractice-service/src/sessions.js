@@ -1,16 +1,23 @@
-// Practice sessions: one topic (PC-01..05), mixed spaced review (R-13, LP-08/09), my mistakes (PC-06) and contrast sets (MC-04).
+// Practice sessions: one topic (PC-01..05), mixed spaced review (R-13, LP-08/09), my mistakes (PC-06), contrast sets (MC-04)
+// and the daily warm-up from foundation skills (R-08, FD-02).
 // Every answer also updates the mistake book and remedial lessons; finishing tells analytics-progress, topic by topic.
 const express = require('express');
 const { z } = require('zod');
 const { ApiError, asyncHandler, requireUser, callInternal } = require('./lib/common');
 const M = require('./lib/mistakes');
+const { pickWarmup } = require('./lib/warmup');
+const { answeredWhen } = require('./lib/answered');
+const { recentMisses } = require('./drills');
 const { settingsFor } = require('./lib/studentSettings');
 
 const CONTENT_URL = process.env.CONTENT_URL || 'http://localhost:4002';
 const ANALYTICS_URL = process.env.ANALYTICS_URL || 'http://localhost:4007';
+const AUTHOR_URL = process.env.AUTHOR_URL || 'http://localhost:4003';
+const reportSchema = z.object({ reason: z.enum(['wrong_answer', 'unclear', 'missing_figure', 'other']), note: z.string().trim().max(500).nullable().optional() });
 // The student's pace stage for a topic comes from analyticsprogress-service (R-04). If it cannot be reached, practise at Steady.
 const FALLBACK_PACE = { stage: 'steady', multiplier: 1.5 };
 const TODAY = "(now() AT TIME ZONE 'Asia/Kolkata')::date";
+const dayOf = (param) => `(${param}::timestamptz AT TIME ZONE 'Asia/Kolkata')::date`;
 const REVIEW_TOPICS = 3, MIX_QUESTIONS = 5, MISTAKE_QUESTIONS = 10, CONTRAST_QUESTIONS = 5;
 
 // level: 1 easy, 2 medium, 3 hard; leave it out for a mix (PC-01).
@@ -18,9 +25,11 @@ const startSchema = z.preprocess((v) => (v && typeof v === 'object' && !v.kind ?
   z.object({ kind: z.literal('topic'), topicSlug: z.string().min(1), count: z.coerce.number().int().min(1).max(30).default(10), level: z.coerce.number().int().min(1).max(3).nullable().optional() }),
   z.object({ kind: z.literal('review') }),
   z.object({ kind: z.literal('mistakes') }),
+  z.object({ kind: z.literal('warmup') }),
   z.object({ kind: z.literal('contrast'), remedialId: z.string().uuid() }),
 ]));
-const answerSchema = z.object({ questionId: z.string().uuid(), optionKey: z.enum(['A', 'B', 'C', 'D', 'E']), sure: z.boolean(), seconds: z.coerce.number().int().min(0).max(3600) });
+// answeredAt: only for an answer given without a connection and sent later (R-16).
+const answerSchema = z.object({ questionId: z.string().uuid(), optionKey: z.enum(['A', 'B', 'C', 'D', 'E']), sure: z.boolean(), seconds: z.coerce.number().int().min(0).max(3600), answeredAt: z.string().datetime().optional() });
 
 const median = (xs) => { const a = [...xs].sort((x, y) => x - y); const m = Math.floor(a.length / 2); return a.length ? (a.length % 2 ? a[m] : Math.round((a[m - 1] + a[m]) / 2)) : 0; };
 const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
@@ -73,6 +82,25 @@ module.exports = (pool) => {
     return { topicSlug: 'mixed', ids: picked.map((q) => q.id), pace: 'steady', target: 0, limit: 0, plan: { ...await timedPlan(userId, picked), reviewTopics } };
   }
 
+  // Mostly the weak foundation skills (analytics weighs them), questions not answered today first; timed at each topic's pace.
+  async function warmupSession(userId) {
+    const w = await callInternal(ANALYTICS_URL, `/internal/v1/warmup/${userId}`, { timeoutMs: 6000 });
+    const rows = (await pool.query(
+      `SELECT q.id, q.topic_slug AS "topicSlug" FROM questions q WHERE q.active AND q.topic_slug = ANY($2)
+       ORDER BY EXISTS (SELECT 1 FROM session_answers a JOIN practice_sessions s ON s.id = a.session_id
+                        WHERE s.user_id = $1 AND a.question_id = q.id AND (a.created_at AT TIME ZONE 'Asia/Kolkata')::date = ${TODAY}), random()`,
+      [userId, w.topics.map((t) => t.slug)])).rows;
+    const pools = new Map();
+    for (const q of rows) pools.set(q.topicSlug, [...(pools.get(q.topicSlug) ?? []), q.id]);
+    // A skill missed in a recent sprint gets more room (up to double).
+    const missed = await recentMisses(pool, userId);
+    const skills = w.topics.map((t) => ({ ...t, weight: t.weight * (1 + Math.min(1, (missed.get(t.slug) ?? 0) / 5)) }));
+    const picked = pickWarmup(skills, pools, w.count);
+    if (!picked.length) throw new ApiError(409, 'NO_QUESTIONS', 'There are no warm-up questions yet.');
+    shuffle(picked);
+    return { topicSlug: 'mixed', ids: picked.map((q) => q.id), pace: 'steady', target: 0, limit: 0, plan: await timedPlan(userId, picked) };
+  }
+
   async function mistakeSession(userId) {
     // A question replaced by a newer approved version comes back in its new wording; a withdrawn one is skipped.
     const rows = (await pool.query(
@@ -106,6 +134,7 @@ module.exports = (pool) => {
     const s = b.kind === 'topic' ? await topicSession(uid, b)
       : b.kind === 'review' ? await reviewSession(uid, await settingsFor(uid))
         : b.kind === 'mistakes' ? await mistakeSession(uid)
+          : b.kind === 'warmup' ? await warmupSession(uid)
           : await contrastSession(uid, b.remedialId);
     const { rows } = await pool.query(
       `INSERT INTO practice_sessions (user_id, topic_slug, pace, target_seconds, limit_seconds, question_ids, kind, plan)
@@ -138,9 +167,24 @@ module.exports = (pool) => {
   }
   router.get('/practice/sessions/:id', requireUser, asyncHandler(async (req, res) => res.json(await sessionView(req.params.id, req.user.id))));
 
+  // A session with its answer key, kept on the phone so practice goes on without a connection (R-16; wireframes L7-S3, L5-S1).
+  // The server still marks every answer itself when it arrives.
+  router.get('/practice/sessions/:id/pack', requireUser, asyncHandler(async (req, res) => {
+    const view = await sessionView(req.params.id, req.user.id);
+    const rows = (await pool.query('SELECT id, correct_key, options, solution, shortcut FROM questions WHERE id = ANY($1)', [view.questions.map((q) => q.id)])).rows;
+    const codes = [...new Set(rows.flatMap((q) => q.options.map((o) => o.mistake)).filter(Boolean))];
+    const titles = new Map((await pool.query('SELECT code, title FROM mistake_codes WHERE code = ANY($1)', [codes])).rows.map((r) => [r.code, r.title]));
+    const key = Object.fromEntries(rows.map((q) => [q.id, {
+      correctKey: q.correct_key, solution: q.solution, shortcut: q.shortcut,
+      mistakes: Object.fromEntries(q.options.filter((o) => o.key !== q.correct_key && o.mistake).map((o) => [o.key, { code: o.mistake, title: titles.get(o.mistake) ?? null, why: o.why ?? null }])),
+    }]));
+    res.json({ ...view, key });
+  }));
+
   // The mistake book and remedial lessons after one answer. Returns what changed for the student to be told, or null.
-  async function learnFrom(db, userId, q, chosenCode, correct, cfg) {
-    const today = (await db.query(`SELECT ${TODAY}::text AS d`)).rows[0].d;
+  async function learnFrom(db, userId, q, chosenCode, correct, cfg, at) {
+    // The day the answer was given, which for an answer held on the phone may be earlier than today.
+    const today = (await db.query(`SELECT ${dayOf('$1')}::text AS d`, [at])).rows[0].d;
     // The same question in another approved version shares its place in the book.
     const entry = (await db.query(
       `SELECT question_id, times_wrong AS "timesWrong", step, due_on::text AS "dueOn", (cleared_at IS NOT NULL) AS cleared FROM mistake_book
@@ -196,12 +240,13 @@ module.exports = (pool) => {
       if (!chosen) throw new ApiError(400, 'NOT_AN_OPTION', 'That is not one of the options.');
       const correct = b.optionKey === q.correct_key;
       const code = correct ? null : chosen.mistake;
+      const at = answeredWhen(b.answeredAt, s.started_at);
       const ins = await client.query(
-        `INSERT INTO session_answers (session_id, question_id, question_no, option_key, correct, sure, seconds, mistake_code)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT DO NOTHING`, [s.id, q.id, no, b.optionKey, correct, b.sure, b.seconds, code]);
+        `INSERT INTO session_answers (session_id, question_id, question_no, option_key, correct, sure, seconds, mistake_code, created_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT DO NOTHING`, [s.id, q.id, no, b.optionKey, correct, b.sure, b.seconds, code, at]);
       if (!ins.rowCount) throw new ApiError(409, 'ALREADY_ANSWERED', 'You already answered this question.');
 
-      const events = await learnFrom(client, req.user.id, q, code, correct, cfg);
+      const events = await learnFrom(client, req.user.id, q, code, correct, cfg, at);
       if (events.length) await client.query("UPDATE practice_sessions SET plan = jsonb_set(plan, '{events}', coalesce(plan->'events', '[]') || $2::jsonb) WHERE id = $1", [s.id, JSON.stringify(events)]);
 
       let mistake = null;
@@ -224,7 +269,7 @@ module.exports = (pool) => {
     if (s.result) return res.json(s.result); // already finished: same answer again
 
     const answers = (await pool.query(
-      `SELECT a.question_no, a.correct, a.sure, a.seconds, a.mistake_code, m.title AS mistake_title, q.level, q.topic_slug
+      `SELECT a.question_no, a.correct, a.sure, a.seconds, a.mistake_code, a.created_at, m.title AS mistake_title, q.level, q.topic_slug
        FROM session_answers a JOIN questions q ON q.id = a.question_id LEFT JOIN mistake_codes m ON m.code = a.mistake_code
        WHERE a.session_id = $1 ORDER BY a.question_no`, [s.id])).rows;
     if (!answers.length) throw new ApiError(409, 'NOTHING_ANSWERED', 'Answer at least one question first.');
@@ -244,10 +289,10 @@ module.exports = (pool) => {
         const progress = await callInternal(ANALYTICS_URL, '/internal/practice-completed', {
           method: 'POST', timeoutMs: 8000,
           body: {
-            userId: req.user.id, topicSlug: slug, sessionId: s.id, pace: s.kind === 'topic' ? s.pace : s.plan.stages?.[slug] ?? 'learning', topicQuestions: counts.get(slug) ?? 0,
+            userId: req.user.id, topicSlug: slug, sessionId: s.id, kind: s.kind, pace: s.kind === 'topic' ? s.pace : s.plan.stages?.[slug] ?? 'learning', topicQuestions: counts.get(slug) ?? 0,
             // Only topic practice and review sessions can count as a topic's spaced review: working through old mistakes does not.
             reviewable: s.kind === 'topic' || (s.kind === 'review' && (s.plan.reviewTopics ?? []).includes(slug)),
-            answers: mine.map((a) => ({ questionNo: a.question_no, correct: a.correct, sure: a.sure, seconds: a.seconds, level: a.level, mistakeCode: a.mistake_code, mistakeTitle: a.mistake_title })),
+            answers: mine.map((a) => ({ questionNo: a.question_no, correct: a.correct, sure: a.sure, seconds: a.seconds, level: a.level, mistakeCode: a.mistake_code, mistakeTitle: a.mistake_title, answeredAt: a.created_at.toISOString() })),
           },
         });
         topics.push({ slug, correct: mine.filter((a) => a.correct).length, answered: mine.length, progress });
@@ -266,6 +311,23 @@ module.exports = (pool) => {
     };
     await pool.query('UPDATE practice_sessions SET completed_at = now(), result = $2 WHERE id = $1', [s.id, result]);
     res.json(result);
+  }));
+
+  // ---- Report a problem with a question (RA-04): only one the student was actually asked ----
+  router.post('/practice/sessions/:id/questions/:questionId/report', requireUser, asyncHandler(async (req, res) => {
+    const b = reportSchema.parse(req.body);
+    const s = await ownSession(req.params.id, req.user.id);
+    if (!s.question_ids.includes(req.params.questionId)) throw new ApiError(400, 'NOT_IN_SESSION', 'That question is not part of this session.');
+    const q = (await pool.query('SELECT * FROM questions WHERE id = $1', [req.params.questionId])).rows[0];
+    try {
+      await callInternal(AUTHOR_URL, '/internal/reports', { method: 'POST', timeoutMs: 8000, body: {
+        questionId: q.id, externalId: q.external_id, topicSlug: q.topic_slug, stem: q.stem, options: q.options.map(({ key, text }) => ({ key, text })), correctKey: q.correct_key,
+        reporterId: req.user.id, reason: b.reason, note: b.note || null } });
+    } catch (e) {
+      console.error('[quizpractice] could not send a report:', e.message);
+      throw new ApiError(503, 'REPORT_FAILED', 'Your report could not be sent just now. Please try again in a moment.');
+    }
+    res.status(201).json({ received: true });
   }));
 
   router.get('/practice/sessions/:id/results', requireUser, asyncHandler(async (req, res) => {

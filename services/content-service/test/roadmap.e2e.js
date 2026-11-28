@@ -1,6 +1,7 @@
 // Roadmap API through the gateway (stack must be running):  node test/roadmap.e2e.js
 // Uses temporary topics with codes N901-N905 and removes them at the end.
 const fs = require('fs'), path = require('path');
+const DUMMY = require('../../../scripts/dummy-accounts');
 const env = Object.fromEntries(fs.readFileSync(path.join(__dirname, '..', '..', '..', '.env'), 'utf8').split('\n').filter((l) => l.includes('=')).map((l) => [l.split('=')[0], l.slice(l.indexOf('=') + 1).trim()]));
 const GW = 'http://localhost:18080/api';
 let fails = 0;
@@ -14,7 +15,7 @@ const topic = (code, week, prerequisites = [], extra = {}) => ({ code, name: `Te
 
 (async () => {
   const A = (await call('auth', 'POST', '/login', null, { email: env.ADMIN_EMAIL, password: env.ADMIN_PASSWORD })).json.accessToken;
-  const T = (await call('auth', 'POST', '/login', null, { email: 'trainer@apti.local', password: 'Demo@12345' })).json.accessToken;
+  const T = (await call('auth', 'POST', '/login', null, { email: DUMMY.STAFF.trainer, password: DUMMY.PASSWORD })).json.accessToken;
   // Deleted in this order so nothing goes while another temporary topic still needs it.
   const slugs = ['temp-n905', 'temp-n903', 'temp-n904', 'temp-n902', 'temp-n901'];
   const cleanup = async () => { for (const s of slugs) await content('DELETE', `/admin/roadmap/topics/${s}`, A); };

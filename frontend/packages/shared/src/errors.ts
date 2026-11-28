@@ -31,6 +31,17 @@ export const ERROR_CODES = [
   'lesson_in_preparation',
   'guardian_consent_required',
   'consent_withdrawn',
+  // asking a guardian
+  'consent_link_not_found',
+  'consent_not_pending',
+  'consent_expired',
+  'consent_already_answered',
+  'consent_already_given',
+  'consent_not_given',
+  'adult_confirmation_required',
+  'code_required',
+  'guardian_wait',
+  'guardian_limit',
   'google_not_configured',
   'idempotency_conflict',
   // practice (R-11)
@@ -54,9 +65,29 @@ export const ERROR_CODES = [
   'other_device',
   'part_not_ready',
   'part_not_found',
+  // live classroom (R-22)
+  'code_not_found',
+  'session_full',
+  'session_ended',
+  'other_batch',
+  'students_only',
+  'not_joined',
+  'voting_closed',
+  'not_an_option',
+  // tests made by staff (R-18)
+  'test_not_found',
+  'not_open_yet',
+  'window_closed',
+  'not_enough_questions',
+  'solutions_not_open',
+  'no_attempts_left',
   // placement and plan (R-07)
   'baseline_not_finished',
   'upstream_unavailable',
+  // speed drills (R-14)
+  'drill_not_found',
+  // reporting a problem (RA-04)
+  'report_failed',
   'internal_error',
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];

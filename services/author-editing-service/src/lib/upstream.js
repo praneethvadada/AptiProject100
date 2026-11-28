@@ -37,6 +37,8 @@ async function unpublishQuestion(id, { wasAssessment = false } = {}) {
   await publish(`/internal/questions/${id}`, 'DELETE');
   if (wasAssessment) await publish(`/internal/questions/${id}`, 'DELETE', undefined, ASSESSMENT_URL, 'Tests');
 }
+// A question that did not come from the studio (a sample) is switched off or on directly.
+const setQuestionActive = (questionId, active) => publish(`/internal/question-state/${questionId}`, 'PUT', { active });
 // A mistake carries its remedial lesson, shown to a student who keeps making it (MC-04).
 const publishMistake = ({ code, title, description, example, remedialLesson }) =>
   publish(`/internal/mistake-codes/${encodeURIComponent(code)}`, 'PUT', { title, description, example, remedialLesson });
@@ -82,4 +84,4 @@ async function namesOf(ids) {
   return new Map(await Promise.all(unique.map(async (id) => [id, await nameOf(id)])));
 }
 
-module.exports = { topics, topicExists, topicResolver, publishQuestion, unpublishQuestion, publishMistake, syncMistakes, publishLesson, unpublishLesson, namesOf };
+module.exports = { topics, topicExists, topicResolver, publishQuestion, unpublishQuestion, setQuestionActive, publishMistake, syncMistakes, publishLesson, unpublishLesson, namesOf };

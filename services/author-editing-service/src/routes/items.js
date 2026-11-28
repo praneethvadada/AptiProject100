@@ -15,6 +15,7 @@ const createSchema = z.object({ type: z.enum(R.TYPES), topicSlug: meta.topicSlug
 const updateSchema = z.object({ topicSlug: meta.topicSlug, data: z.record(z.any()), rights: meta.rights, sourceTitle: meta.sourceTitle, sourcePage: meta.sourcePage }).partial().strict();
 const noteRequired = z.object({ note: z.string().trim().min(3, 'Say why (at least 3 characters)').max(1000) }).strict();
 const noteOptional = z.object({ note: z.string().trim().max(1000).optional() }).strict();
+const { settle } = require('./reports');
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 module.exports = (pool) => {
@@ -87,7 +88,8 @@ module.exports = (pool) => {
   router.get('/stats', asyncHandler(async (req, res) => {
     const rows = (await pool.query(`SELECT type, status, count(*)::int AS n, count(*) FILTER (WHERE created_by = $1)::int AS mine FROM content_items WHERE origin <> 'sample' GROUP BY type, status`, [req.user.id])).rows;
     const published = (await pool.query("SELECT count(*)::int AS n FROM content_items WHERE type = 'question' AND published_version IS NOT NULL")).rows[0].n;
-    res.json({ counts: rows, publishedQuestions: published });
+    const reported = (await pool.query("SELECT count(DISTINCT question_id)::int AS n FROM question_reports WHERE status = 'open'")).rows[0].n;
+    res.json({ counts: rows, publishedQuestions: published, reportedQuestions: reported });
   }));
 
   router.get('/items', asyncHandler(async (req, res) => {
@@ -185,6 +187,7 @@ module.exports = (pool) => {
         `UPDATE content_items SET status = 'approved', reviewed_by = $2, reviewed_at = now(), review_note = $3, published_version = version, published_data = data, published_at = now(), updated_at = now() WHERE id = $1`,
         [item.id, req.user.id, b.note || null]);
       await log(db, item, req.user, 'approved', b.note || null, item.data);
+      await settle(db, item.id, 'approved_again', req.user.id);
       // Publish last, inside the transaction: if practice cannot be reached the approval is rolled back.
       // `item` is as it was before this approval, so it says which pool the previous version was in.
       if (item.type === 'question') await U.publishQuestion(item.id, R.toPublished(item, await library(db)), { pool: item.data.pool, wasAssessment: item.publishedPool === 'assessment' });
@@ -199,6 +202,7 @@ module.exports = (pool) => {
     await act(req, action, async (db, item) => {
       await db.query('UPDATE content_items SET status = $2, reviewed_by = $3, reviewed_at = now(), review_note = $4, updated_at = now() WHERE id = $1', [item.id, status, req.user.id, b.note]);
       await log(db, item, req.user, past, b.note);
+      if (past === 'rejected') await settle(db, item.id, 'rejected', req.user.id);   // sent back stays open until approved
     });
     await respond(req, res);
   });
@@ -227,6 +231,7 @@ module.exports = (pool) => {
       await db.query("UPDATE content_items SET status = 'sent_back', reviewed_by = $2, reviewed_at = now(), review_note = $3, published_version = NULL, published_data = NULL, published_at = NULL, updated_at = now() WHERE id = $1",
         [item.id, req.user.id, b.note]);
       await log(db, item, req.user, 'withdrawn', b.note);
+      await settle(db, item.id, 'withdrawn', req.user.id);
       if (item.type === 'question') await U.unpublishQuestion(item.id, { wasAssessment: item.publishedPool === 'assessment' });
       else if (R.LESSON_TYPES.includes(item.type)) await U.unpublishLesson(item.id);
     });

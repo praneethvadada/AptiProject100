@@ -25,7 +25,8 @@ services:
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       ADMIN_NAME: ${ADMIN_NAME:-Administrator}
       OTP_DEV_MODE: ${OTP_DEV_MODE:-true}
-      PUBLIC_WEB_URL: ${PUBLIC_WEB_URL:-http://localhost:13001}
+      # Where a guardian's link opens: the student app.
+      PUBLIC_WEB_URL: ${PUBLIC_WEB_URL:-${STUDENT_APP_URL:-http://localhost:13000}}
     networks: [private]
     depends_on:
       auth-service-db: {condition: service_healthy}

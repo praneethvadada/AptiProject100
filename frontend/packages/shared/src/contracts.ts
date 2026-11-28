@@ -199,8 +199,8 @@ export const PracticeTopic = z.object({
 export type PracticeTopic = z.infer<typeof PracticeTopic>;
 
 const TopicRef = z.object({ id: z.string(), code: z.string().nullable(), name: z.string() });
-/** One topic; today's mixed review; the mistakes that are due; or the contrast set of a remedial lesson. */
-export const SESSION_KINDS = ['topic', 'review', 'mistakes', 'contrast'] as const;
+/** One topic; today's mixed review; the mistakes that are due; the contrast set of a remedial lesson; or the daily warm-up. */
+export const SESSION_KINDS = ['topic', 'review', 'mistakes', 'contrast', 'warmup'] as const;
 export const SessionKind = z.enum(SESSION_KINDS);
 export type SessionKind = z.infer<typeof SessionKind>;
 
@@ -223,6 +223,17 @@ export const PracticeSession = z.object({
   topic: TopicRef,
 });
 export type PracticeSession = z.infer<typeof PracticeSession>;
+
+/** What the phone needs to mark one question by itself while offline (R-16). `mistakes` is by wrong option. */
+export const AnswerKey = z.object({
+  correctKey: OptionKey, solution: z.string().nullable(), shortcut: z.string().nullable(),
+  mistakes: z.record(z.string(), z.object({ code: z.string(), title: z.string().nullable(), why: z.string().nullable() })),
+});
+export type AnswerKey = z.infer<typeof AnswerKey>;
+
+/** A session with its answer key, held on the phone. */
+export const SessionPack = PracticeSession.extend({ key: z.record(z.string(), AnswerKey) });
+export type SessionPack = z.infer<typeof SessionPack>;
 
 /** A remedial lesson opened (the same mistake repeated) or cleared (answered right several times in a row). */
 export const RemedialEvent = z.object({ type: z.enum(['opened', 'cleared']), id: z.string(), code: z.string(), title: z.string() });
@@ -303,7 +314,8 @@ export const LessonChunk = z.object({
   /** For worked examples with one step left to the learner, and for quick checks. */
   blank: z.object({ prompt: z.string(), answer: z.string(), after: z.string().nullable(), why: z.string().nullable() }).nullable(),
   /** A picture that explains the idea, always with its description in words (LN-06). */
-  diagram: z.object({ src: z.string(), alt: z.string() }).nullish(),
+  /** In light mode the picture is not sent with the lesson: `later` is true, `src` is empty and `kb` says what loading it costs (R-16). */
+  diagram: z.object({ src: z.string(), alt: z.string(), later: z.boolean().optional(), kb: z.number().optional() }).nullish(),
   /** Questions to answer from memory after two or three chunks (LN-02). */
   recall: z.array(z.object({ question: z.string(), answer: z.string() })).nullish(),
   /** The topic's formula card: each formula is recalled before it is shown (LN-03). */
@@ -374,8 +386,71 @@ export const TestView = z.object({
   part: z.object({ stage: z.number(), title: z.string(), startedAt: z.string(), deadlineAt: z.string(), secondsAllowed: z.number(), questions: z.array(TestQuestion), answers: z.array(TestAnswer) }).nullable(),
   next: TestPartPlan.nullable(),
   closed: z.object({ stage: z.number(), byTime: z.boolean() }).nullable(),
+  // Tests made by staff (R-18) also say which test it is, its mark rule and when its window closes.
+  testId: z.string().optional(), title: z.string().optional(), negative: z.number().optional(), closesAt: z.string().nullable().optional(),
+  /** Set when the window leaves less than the part's own time (wireframe L15-S3). */
+  shortened: z.object({ seconds: z.number(), fullSeconds: z.number() }).nullable().optional(),
 });
 export type TestView = z.infer<typeof TestView>;
+
+export const TEST_TYPES = ['topic', 'check', 'full_mock', 'company_mock', 'final'] as const;
+export const TestType = z.enum(TEST_TYPES);
+export type TestType = z.infer<typeof TestType>;
+
+export const TestList = z.object({
+  serverNow: z.string(),
+  /** False when the student's batch could not be checked, so some tests may be missing. */
+  complete: z.boolean(),
+  tests: z.array(z.object({
+    id: z.string(), type: TestType, title: z.string(), state: z.enum(['open', 'upcoming', 'missed', 'in_progress', 'finished']), questions: z.number(), minutes: z.number(),
+    topicSlug: z.string().nullable(), opensAt: z.string().nullable(), closesAt: z.string().nullable(), percent: z.number().nullable(), finishedAt: z.string().nullable(),
+    attemptsUsed: z.number(), attemptsAllowed: z.number(), canRetry: z.boolean(),
+  })),
+  baseline: z.object({ percent: z.number(), finishedAt: z.string() }).nullable(),
+});
+export type TestList = z.infer<typeof TestList>;
+
+export const TestIntro = z.object({
+  id: z.string(), type: TestType, title: z.string(), state: z.enum(['open', 'upcoming', 'missed', 'in_progress', 'finished']), timing: z.enum(['total', 'sections']),
+  minutes: z.number(), negative: z.number(), questions: z.number(), sections: z.array(z.object({ name: z.string(), questions: z.number(), minutes: z.number().nullable() })),
+  opensAt: z.string().nullable(), closesAt: z.string().nullable(), serverNow: z.string(), secondsIfStartedNow: z.number().nullable(), needsBaseline: z.boolean(),
+  attemptsUsed: z.number(), attemptsAllowed: z.number(), canRetry: z.boolean(),
+});
+export type TestIntro = z.infer<typeof TestIntro>;
+
+/** Accuracy is of the questions answered; speed compares the typical time with the target. */
+const Speed = { accuracyPercent: z.number().nullable(), medianSeconds: z.number().nullable(), targetSeconds: z.number().nullable(), slow: z.boolean() };
+
+/** Whether the worked solutions can be read yet (AS-06: after the window closes for everyone). */
+export const SolutionsState = z.object({ open: z.boolean(), opensAt: z.string().nullable(), reason: z.enum(['open', 'topic_test', 'no_closing_time', 'still_writing', 'window']) });
+export type SolutionsState = z.infer<typeof SolutionsState>;
+
+export const ExamResult = z.object({
+  testId: z.string(), title: z.string(), type: TestType, finishedAt: z.string(), closesAt: z.string().nullable(), negative: z.number(), minutes: z.number(), timedOut: z.array(z.string()),
+  score: z.object({ marks: z.number(), outOf: z.number(), correct: z.number(), wrong: z.number(), unanswered: z.number(), percent: z.number() }),
+  ...Speed, withinTarget: z.number(),
+  sections: z.array(z.object({ name: z.string(), total: z.number(), correct: z.number(), wrong: z.number(), unanswered: z.number(), seconds: z.number(), marks: z.number(), ...Speed })),
+  /** Weakest first. */
+  topics: z.array(z.object({ topic: TopicRef, total: z.number(), answered: z.number(), correct: z.number(), withinTarget: z.number(), ...Speed })),
+  workOn: z.array(z.object({ topic: TopicRef, why: z.enum(['accuracy', 'speed']) })),
+  solutions: SolutionsState,
+  /** Leaving the test screen or full screen during this attempt (AS-08). */
+  focus: z.object({ leaves: z.number(), awaySeconds: z.number(), fullscreenExits: z.number() }),
+  /** Which attempt this is; the finished ones; and whether another can be made or is running (AS-03). */
+  attempt: z.number(), attempts: z.array(z.object({ no: z.number(), percent: z.number(), finishedAt: z.string() })), attemptsAllowed: z.number(), canRetry: z.boolean(), running: z.boolean(),
+});
+export type ExamResult = z.infer<typeof ExamResult>;
+
+export const ExamSolutions = z.object({
+  testId: z.string(), title: z.string(), attempt: z.number(),
+  sections: z.array(z.object({
+    name: z.string(),
+    questions: z.array(TestQuestion.pick({ id: true, no: true, stem: true, options: true, context: true }).extend({
+      topic: TopicRef, correctKey: OptionKey, yourKey: OptionKey.nullable(), correct: z.boolean(), seconds: z.number(), targetSeconds: z.number(), solution: z.string().nullable(),
+    })),
+  })),
+});
+export type ExamSolutions = z.infer<typeof ExamSolutions>;
 
 export const TestSaveReply = z.object({ serverNow: z.string(), saved: z.array(z.string()), rejected: z.array(z.object({ questionId: z.string(), reason: z.string() })), partClosed: z.boolean() });
 export type TestSaveReply = z.infer<typeof TestSaveReply>;
@@ -429,4 +504,106 @@ export const StudyPlan = z.discriminatedUnion('built', [
   }),
 ]);
 export type StudyPlan = z.infer<typeof StudyPlan>;
+
+// ---------- The daily plan (R-08; LP-06, FD-02) ----------
+const DayItemBase = { minutes: z.number(), done: z.boolean() };
+export const DayItem = z.discriminatedUnion('id', [
+  z.object({ id: z.literal('warmup'), ...DayItemBase }),
+  z.object({ id: z.literal('learn'), ...DayItemBase, fromPart: z.number(), toPart: z.number(), parts: z.number() }),
+  z.object({ id: z.literal('practise'), ...DayItemBase, questions: z.number() }),
+  z.object({ id: z.literal('review'), ...DayItemBase, topics: z.number() }),
+  z.object({ id: z.literal('mistakes'), ...DayItemBase, due: z.number() }),
+]);
+export type DayItem = z.infer<typeof DayItem>;
+
+export const DailyPlan = z.object({
+  date: z.string(),
+  minutes: z.object({ daily: z.number(), warmup: z.number(), review: z.number(), newLearning: z.number() }),
+  /** Today's new topic; null when no topic has anything ready to learn. */
+  topic: z.object({ id: z.string(), code: z.string().nullable(), name: z.string(), status: Level, pace: z.string(), timed: z.boolean() }).nullable(),
+  week: z.number().nullable(), totalWeeks: z.number().nullable(),
+  /** The foundation skills today's warm-up leans towards. */
+  warmup: z.object({ focus: z.array(z.object({ id: z.string(), code: z.string().nullable(), name: z.string() })) }),
+  items: z.array(DayItem), done: z.number(), total: z.number(),
+  /** Days in a row with the warm-up and one more item. */
+  streak: z.number(),
+  remedial: z.object({ id: z.string(), title: z.string() }).nullable(),
+});
+export type DailyPlan = z.infer<typeof DailyPlan>;
+
+// ---------- Speed drills (R-14; SP-05/06) ----------
+export const DRILL_KINDS = ['sprint', 'calculation', 'shortcut', 'recognition'] as const;
+export const DrillKind = z.enum(DRILL_KINDS);
+export type DrillKind = z.infer<typeof DrillKind>;
+const DrillBest = z.object({ correct: z.number(), seconds: z.number() }).nullable();
+export const DrillChoice = z.object({ kind: DrillKind, skill: z.string(), name: z.string(), topicSlug: z.string().nullable(), best: DrillBest });
+export type DrillChoice = z.infer<typeof DrillChoice>;
+export const DrillCatalogue = z.object({
+  sprintSeconds: z.number(), recognitionSeconds: z.number(),
+  sprints: z.array(DrillChoice), calculation: DrillChoice.extend({ questions: z.number() }),
+  shortcuts: z.array(DrillChoice.extend({ questions: z.number() })), recognition: DrillChoice.extend({ questions: z.number() }),
+});
+export type DrillCatalogue = z.infer<typeof DrillCatalogue>;
+
+/** One question of a run. Number drills have prompt and answer; recognition has the question, four topics and four first steps. */
+export const DrillItem = z.object({
+  n: z.number(),
+  prompt: z.string().optional(), answer: z.number().optional(), method: z.string().optional(),
+  question: z.string().optional(), topic: z.string().optional(), step: z.string().optional(),
+  topics: z.array(z.object({ id: z.string(), name: z.string() })).optional(), steps: z.array(z.string()).optional(),
+});
+export type DrillItem = z.infer<typeof DrillItem>;
+export const DrillResult = z.object({
+  answered: z.number(), correct: z.number(), total: z.number().nullable(), seconds: z.number(), medianSeconds: z.number().nullable(),
+  wrong: z.array(z.object({ n: z.number(), prompt: z.string(), answer: z.number().nullable() })),
+  newBest: z.boolean(), previousBest: DrillBest,
+});
+export type DrillResult = z.infer<typeof DrillResult>;
+export const DrillRun = z.object({
+  id: z.string(), kind: DrillKind, skill: z.string(), title: z.string(), seconds: z.number().nullable(), recognitionSeconds: z.number().nullable(),
+  best: DrillBest, startedAt: z.string(), finished: z.boolean(), result: DrillResult.nullable(), items: z.array(DrillItem),
+});
+export type DrillRun = z.infer<typeof DrillRun>;
+export type DrillAnswer = { n: number; value?: number | null; topic?: string; step?: string; ms: number };
+
+export const SpeedReport = z.object({
+  recent: z.number(), minAnswers: z.number(),
+  topics: z.array(z.object({
+    topic: z.object({ id: z.string(), code: z.string().nullable(), name: z.string() }),
+    answers: z.number(), accuracyPercent: z.number(), medianSeconds: z.number(), targetSeconds: z.number().nullable(), ratio: z.number().nullable(),
+    flag: z.enum(['accurate_slow', 'fast_careless']).nullable(), enough: z.boolean(),
+  })),
+});
+export type SpeedReport = z.infer<typeof SpeedReport>;
+
+// ---------- Progress page (R-15; RP-01) ----------
+export const AreaSpeed = z.object({ state: z.enum(['slow', 'careless', 'on_target', 'too_early', 'not_started']), ratio: z.number().optional(), accuracyPercent: z.number().optional() });
+export type AreaSpeed = z.infer<typeof AreaSpeed>;
+export const Dashboard = z.object({
+  today: z.string(), planBuilt: z.boolean(), week: z.number().nullable(), totalWeeks: z.number().nullable(),
+  /** Days of answers needed before speed and activity say anything. */
+  trendDays: z.number(),
+  activity: z.object({ days: z.number(), active: z.number(), of: z.number(), quietWeek: z.boolean(), early: z.boolean() }),
+  areas: z.array(z.object({ key: z.string(), name: z.string(), total: z.number(), mastered: z.number(), practised: z.number(), learning: z.number(), percent: z.number(), speed: AreaSpeed })),
+  speed: SpeedReport.shape.topics,
+  planCompletion: z.object({ percent: z.number(), done: z.number(), due: z.number() }).nullable(),
+  /** testId null: the baseline. */
+  tests: z.object({ available: z.boolean(), scores: z.array(z.object({ testId: z.string().nullable(), name: z.string(), percent: z.number(), takenAt: z.string() })) }),
+  /** The final test against the baseline (spec 20); null until both are finished. */
+  learningGain: z.object({ baseline: z.number(), final: z.number(), change: z.number(), share: z.number().nullable() }).nullable(),
+  mistakes: z.object({
+    days: z.number(), common: z.array(z.object({ title: z.string(), times: z.number(), topic: z.object({ id: z.string(), code: z.string().nullable(), name: z.string() }) })),
+    sureWrong: z.number(), sure: z.number(), book: z.number().nullable(), lessons: z.number().nullable(),
+  }),
+});
+export type Dashboard = z.infer<typeof Dashboard>;
+
+// ---------- Reporting a problem (RA-04; wireframe L7-S4) ----------
+export const REPORT_REASONS = [
+  { value: 'wrong_answer', label: 'The answer marked correct is wrong' },
+  { value: 'unclear', label: 'The question is unclear' },
+  { value: 'missing_figure', label: 'A figure or table is missing' },
+  { value: 'other', label: 'Something else' },
+] as const;
+export type ReportReason = (typeof REPORT_REASONS)[number]['value'];
 

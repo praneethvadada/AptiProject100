@@ -1,19 +1,13 @@
 const express = require('express');
-const { Pool } = require('pg');
 const { migrateWithRetry } = require('./migrate');
+const { makePool, errorHandler } = require('./lib/common');
 
 const SERVICE_NAME = process.env.SERVICE_NAME || 'live-classroom-service';
 const PORT = Number(process.env.PORT || 4006);
 
 // Each service owns its own PostgreSQL database.
-const pool = new Pool({
-  host: process.env.DB_HOST || 'localhost',
-  port: Number(process.env.DB_PORT || 5432),
-  user: process.env.DB_USER || 'postgres',
-  password: process.env.DB_PASSWORD || 'postgres',
-  database: process.env.DB_NAME || 'live_classroom_db',
-  connectionTimeoutMillis: 2000,
-});
+const pool = makePool('live_classroom_db');
+const store = require('./lib/store')(pool);
 
 const app = express();
 app.disable('x-powered-by');
@@ -34,9 +28,11 @@ app.get('/health/ready', async (_req, res) => {
   }
 });
 
-// TODO: add this service's business routes here.
+app.use(require('./student')(store));  // join, read, vote, realtime channel (R-22)
+app.use(require('./staff')(store));    // the trainer's session controls
 
-app.use((_req, res) => res.status(404).json({ error: 'Not found' }));
+app.use((_req, res) => res.status(404).json({ error: 'Not found', code: 'NOT_FOUND' }));
+app.use(errorHandler);
 
 async function start() {
   if (process.env.RUN_MIGRATIONS !== 'false') await migrateWithRetry();

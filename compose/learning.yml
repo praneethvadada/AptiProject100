@@ -20,6 +20,7 @@ services:
       INTERNAL_KEY: ${INTERNAL_KEY:-dev-internal-key}
       CONTENT_URL: http://content-service:4002
       ANALYTICS_URL: http://analyticsprogress-service:4007
+      AUTHOR_URL: http://author-editing-service:4003
     networks: [private]
     depends_on:
       quizpractice-service-db: {condition: service_healthy}
@@ -50,6 +51,7 @@ services:
       DB_NAME: assessment_db
       INTERNAL_KEY: ${INTERNAL_KEY:-dev-internal-key}
       CONTENT_URL: http://content-service:4002
+      AUTH_URL: http://auth-service:4001
     networks: [private]
     depends_on:
       assessment-service-db: {condition: service_healthy}
@@ -78,6 +80,13 @@ services:
       DB_USER: ${DB_USER:-postgres}
       DB_PASSWORD: ${DB_PASSWORD:-postgres}
       DB_NAME: live_classroom_db
+      AUTH_URL: http://auth-service:4001
+      CONTENT_URL: http://content-service:4002
+      QUIZPRACTICE_URL: http://quizpractice-service:4004
+      INTERNAL_KEY: ${INTERNAL_KEY:-dev-internal-key}
+      # The address of the student app as phones open it: it goes into the QR code of a live class.
+      STUDENT_APP_URL: ${STUDENT_APP_URL:-http://localhost:13000}
+      LIVE_CAPACITY: ${LIVE_CAPACITY:-150}
     networks: [private]
     depends_on:
       live-classroom-service-db: {condition: service_healthy}
@@ -110,6 +119,7 @@ services:
       CONTENT_URL: http://content-service:4002
       AUTH_URL: http://auth-service:4001
       ASSESSMENT_URL: http://assessment-service:4005
+      QUIZ_URL: http://quizpractice-service:4004
     networks: [private]
     depends_on:
       analyticsprogress-service-db: {condition: service_healthy}

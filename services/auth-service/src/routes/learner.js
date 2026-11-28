@@ -7,11 +7,11 @@ const { requireAuth } = require('../lib/helpers');
 const { issueTokens, hashToken } = require('../lib/tokens');
 const { USER_SELECT, findUser, fullUserDto } = require('../lib/users');
 const otp = require('../lib/otp');
+const { CONSENT_DAYS, effectiveStatus, createConsentRequest } = require('../lib/guardian');
+const { finishJoin } = require('./v1');
 
 // Release 1 has no public sign-up: a student must join with a code from their college (spec 6.2).
 const ALLOW_SELF_SIGNUP = process.env.ALLOW_SELF_SIGNUP === 'true';
-const WEB_URL = process.env.PUBLIC_WEB_URL || 'http://localhost:13000';
-const CONSENT_DAYS = 7;
 const fieldErr = (status, code, message, field) => new ApiError(status, code, message, field ? [{ field, code, message }] : undefined);
 
 // ======================= OTP (sign in / join) =======================
@@ -103,18 +103,6 @@ const ageOn = (dob) => {
   return a;
 };
 
-async function createConsentRequest(db, learner, guardianMobile) {
-  await db.query("UPDATE guardian_consents SET status = 'superseded' WHERE learner_id = $1 AND status = 'pending'", [learner.id]);
-  const token = crypto.randomBytes(32).toString('base64url');
-  await db.query(
-    `INSERT INTO guardian_consents (learner_id, guardian_mobile, token_hash, expires_at)
-     VALUES ($1,$2,$3, now() + make_interval(days => $4))`, [learner.id, guardianMobile, hashToken(token), CONSENT_DAYS]);
-  await db.query("UPDATE users SET guardian_mobile = $2, consent_status = 'pending', updated_at = now() WHERE id = $1", [learner.id, guardianMobile]);
-  const link = `${WEB_URL}/g/${token}`;
-  await otp.deliver('mobile', guardianMobile, `${learner.full_name} has asked for your agreement to use NEBRIQO. Read and agree: ${link}`);
-  return { link, requestedAt: new Date().toISOString(), expiresInDays: CONSENT_DAYS };
-}
-
 router.post('/learners/register', asyncHandler(async (req, res) => {
   const b = schemas.learnerRegister.parse(req.body);
   if (!b.joinCode && !ALLOW_SELF_SIGNUP) throw fieldErr(403, 'SELF_SIGNUP_CLOSED', 'NEBRIQO is open to college students for now. Ask your college for a join code.', 'joinCode');
@@ -139,7 +127,7 @@ router.post('/learners/register', asyncHandler(async (req, res) => {
     const id = rows[0].id;
     if (jc) await joinBatch(db, id, jc, b.registrationNumber);
     const learner = await findUser(db, id);
-    const consent = minor ? await createConsentRequest(db, learner, b.guardianMobile) : null;
+    const consent = minor ? await createConsentRequest(db, learner.id, b.guardianMobile) : null;
     const user = await findUser(db, id);
     return { user: await fullUserDto(db, user), consent, ...(await issueTokens(db, user)) };
   });
@@ -162,8 +150,6 @@ router.post('/me/join-code', requireAuth, asyncHandler(async (req, res) => {
 }));
 
 // ======================= Learner's view of the guardian request =======================
-const effectiveStatus = (row) => (row.status === 'pending' && new Date(row.expires_at) < new Date() ? 'expired' : row.status === 'superseded' ? 'expired' : row.status);
-
 router.get('/me/consent', requireAuth, asyncHandler(async (req, res) => {
   const user = await findUser({ query }, req.user.id);
   if (!user) throw new ApiError(404, 'USER_NOT_FOUND', 'User not found');
@@ -185,16 +171,18 @@ router.post('/me/consent/resend', requireAuth, asyncHandler(async (req, res) => 
     const to = b.guardianMobile || user.guardian_mobile;
     if (!to) throw fieldErr(422, 'GUARDIAN_REQUIRED', 'Enter your parent or guardian’s number', 'guardianMobile');
     if (to === user.mobile) throw fieldErr(422, 'GUARDIAN_SAME_NUMBER', 'This is your own number. Enter your parent or guardian’s number.', 'guardianMobile');
-    return createConsentRequest(db, user, to);
+    return createConsentRequest(db, user.id, to);
   });
   res.json({ status: 'pending', ...(otp.DEV_MODE ? { devLink: out.link } : {}) });
 }));
 
 // ======================= Guardian (public, by link token) =======================
+// The college is known from the join the learner is waiting to complete, or from the place they already hold.
 async function loadConsent(token) {
   const c = (await query(
     `SELECT g.*, u.full_name AS learner_name,
-            (SELECT j.label FROM memberships m JOIN join_codes j ON j.id = m.join_code_id WHERE m.user_id = u.id ORDER BY m.joined_at LIMIT 1) AS org
+            coalesce((SELECT j.label FROM memberships m JOIN join_codes j ON j.id = m.join_code_id WHERE m.user_id = u.id ORDER BY m.joined_at LIMIT 1),
+                     (SELECT j.label FROM join_codes j WHERE regexp_replace(upper(j.code), '[^A-Z0-9]', '', 'g') = regexp_replace(upper(u.pending_join->>'joinCode'), '[^A-Z0-9]', '', 'g'))) AS org
      FROM guardian_consents g JOIN users u ON u.id = g.learner_id WHERE g.token_hash = $1`, [hashToken(token)])).rows[0];
   if (!c) throw new ApiError(404, 'CONSENT_LINK_NOT_FOUND', 'This link is not valid.');
   return c;
@@ -206,22 +194,32 @@ router.get('/guardian/consent/:token', asyncHandler(async (req, res) => {
     status: effectiveStatus(c),
     learnerName: c.learner_name,
     context: `${c.org ? `${c.org} · ` : ''}NEBRIQO aptitude learning`,
+    institution: c.org ? c.org.split(',')[0].trim() : null,
     guardianMobileMasked: otp.maskTarget('mobile', c.guardian_mobile),
+    days: CONSENT_DAYS,
   });
 }));
 
+// A code to the guardian's phone: to agree, or later to withdraw.
 router.post('/guardian/consent/:token/otp', asyncHandler(async (req, res) => {
   const c = await loadConsent(req.params.token);
-  if (effectiveStatus(c) !== 'pending') throw new ApiError(409, 'CONSENT_NOT_PENDING', 'This request is no longer open.');
-  res.json(await otp.sendOtp('mobile', c.guardian_mobile, (code) => `Your NEBRIQO agreement code is ${code}. It is valid for 5 minutes.`));
+  if (!['pending', 'granted'].includes(effectiveStatus(c))) throw new ApiError(409, 'CONSENT_NOT_PENDING', 'This request is no longer open.');
+  const sent = await otp.sendOtp('mobile', c.guardian_mobile, (code) => `Your NEBRIQO agreement code is ${code}. It is valid for 5 minutes.`);
+  res.json({ ...sent, ...(otp.DEV_MODE ? { devTarget: c.guardian_mobile } : {}) });
 }));
+
+const tellLearner = async (learnerId, text) => {
+  const u = (await query('SELECT mobile, email FROM users WHERE id = $1', [learnerId])).rows[0];
+  if (u?.mobile || u?.email) await otp.deliver(u.mobile ? 'mobile' : 'email', u.mobile || u.email, text);
+};
 
 router.post('/guardian/consent/:token/respond', asyncHandler(async (req, res) => {
   const b = schemas.guardianRespond.parse(req.body);
   const c = await loadConsent(req.params.token);
+  const answered = (st) => new ApiError(409, 'CONSENT_ALREADY_ANSWERED', st === 'granted' ? 'You have already agreed.' : 'You have already answered this request.');
   const st = effectiveStatus(c);
   if (st === 'expired') throw new ApiError(410, 'CONSENT_EXPIRED', 'This link has expired. Ask the learner to send a new request.');
-  if (st !== 'pending') throw new ApiError(409, 'CONSENT_ALREADY_ANSWERED', st === 'granted' ? 'You have already agreed.' : 'You have already answered this request.');
+  if (st !== 'pending') throw answered(st);
 
   if (b.agree) {
     if (!b.confirmAdult) throw fieldErr(422, 'ADULT_CONFIRMATION_REQUIRED', 'Please confirm you are the parent or guardian and 18 or older', 'confirmAdult');
@@ -230,10 +228,34 @@ router.post('/guardian/consent/:token/respond', asyncHandler(async (req, res) =>
   }
   const status = b.agree ? 'granted' : 'declined';
   await tx(async (db) => {
-    await db.query('UPDATE guardian_consents SET status = $2, responded_at = now() WHERE id = $1', [c.id, status]);
-    await db.query('UPDATE users SET consent_status = $2, updated_at = now() WHERE id = $1', [c.learner_id, status]);
+    const r = await db.query("UPDATE guardian_consents SET status = $2, responded_at = now() WHERE id = $1 AND status = 'pending'", [c.id, status]);
+    if (!r.rowCount) throw answered('answered');
+    const u = (await db.query('SELECT pending_join, onboarded_at FROM users WHERE id = $1 FOR UPDATE', [c.learner_id])).rows[0];
+    // What was waiting is used now, or forgotten.
+    await db.query('UPDATE users SET consent_status = $2, pending_join = NULL, updated_at = now() WHERE id = $1', [c.learner_id, status]);
+    if (b.agree && u.pending_join && !u.onboarded_at) {
+      // The join code may have closed or filled up meanwhile. The agreement still stands; the learner enters a code again.
+      await db.query('SAVEPOINT place');
+      try { await finishJoin(db, c.learner_id, u.pending_join); }
+      catch (e) { await db.query('ROLLBACK TO SAVEPOINT place'); console.warn(`[auth] a place could not be given after agreement: ${e.message}`); }
+    }
   });
+  await tellLearner(c.learner_id, b.agree ? 'Your parent or guardian has agreed. Sign in to NEBRIQO to continue.' : 'Your parent or guardian did not agree. NEBRIQO cannot keep your learning yet.');
   res.json({ status, learnerName: c.learner_name });
+}));
+
+// The guardian changes their mind: the same link, with a fresh code to the same phone.
+router.post('/guardian/consent/:token/withdraw', asyncHandler(async (req, res) => {
+  const b = schemas.guardianWithdraw.parse(req.body);
+  const c = await loadConsent(req.params.token);
+  if (effectiveStatus(c) !== 'granted') throw new ApiError(409, 'CONSENT_NOT_GIVEN', 'There is no agreement to withdraw on this link.');
+  await otp.checkOtp('mobile', c.guardian_mobile, b.code);
+  await tx(async (db) => {
+    await db.query("UPDATE guardian_consents SET status = 'withdrawn', responded_at = now() WHERE id = $1", [c.id]);
+    await db.query("UPDATE users SET consent_status = 'withdrawn', updated_at = now() WHERE id = $1", [c.learner_id]);
+  });
+  await tellLearner(c.learner_id, 'Your parent or guardian has withdrawn their agreement. Your NEBRIQO access has paused.');
+  res.json({ status: 'withdrawn', learnerName: c.learner_name });
 }));
 
 // ======================= Institution enquiries (public) =======================

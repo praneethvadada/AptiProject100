@@ -82,7 +82,7 @@ function useLimits(app) {
   app.use(identify);
   app.use(l.general);
   app.use(['/api/auth/login', '/api/auth/signup', '/api/auth/learners/register'], l.passwords);
-  app.use(['/api/auth/otp', '/v1/auth/otp', '/v1/auth/verify', /^\/api\/auth\/guardian\/consent\/[^/]+\/(otp|respond)$/], l.codes);
+  app.use(['/api/auth/otp', '/v1/auth/otp', '/v1/auth/verify', /^\/api\/auth\/guardian\/consent\/[^/]+\/(otp|respond|withdraw)$/, /^\/v1\/guardian\/consent\/[^/]+\/(code|respond|withdraw)$/], l.codes);
   app.use(['/api/auth/enquiries', '/v1/enquiries'], l.forms);
 }
 

@@ -121,5 +121,5 @@ module.exports = (pool) => {
   }
   router.get('/plan', requireUser, asyncHandler(async (req, res) => res.json(await planView(req.user.id))));
 
-  return router;
+  return { router, planView, programmeOf };
 };

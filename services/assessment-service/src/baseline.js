@@ -5,8 +5,7 @@ const { z } = require('zod');
 const { ApiError, asyncHandler, requireUser, requireInternal, callInternal } = require('./lib/common');
 const B = require('./lib/blueprint');
 const E = require('./lib/engine');
-
-const CONTENT_URL = process.env.CONTENT_URL || 'http://localhost:4002';
+const { targetsFor } = require('./lib/targets');
 
 const deviceSchema = z.object({ deviceId: z.string().min(8).max(64) });
 const saveSchema = deviceSchema.extend({
@@ -43,15 +42,6 @@ module.exports = (pool) => {
     return parts.flatMap((p) => p.question_ids.map((id, i) => ({ ...byId.get(id), stage: p.stage, no: i + 1 })));
   };
   const answersOf = async (db, attemptId) => new Map((await db.query('SELECT question_id, option_key AS "optionKey", flagged, seconds FROM attempt_answers WHERE attempt_id = $1', [attemptId])).rows.map((r) => [r.question_id, r]));
-
-  // Seconds a question for each topic, for this student (their settings, else the roadmap's). Without content, section averages are used.
-  async function targetsFor(userId) {
-    try {
-      const [settings, topics] = await Promise.all([callInternal(CONTENT_URL, `/internal/v1/settings?userId=${userId}`), callInternal(CONTENT_URL, '/internal/topics')]);
-      const own = settings.targets ?? {};
-      return Object.fromEntries(topics.topics.map((t) => [t.slug, own[t.slug] ?? (t.drill ? null : t.targetSeconds)]));
-    } catch (e) { console.warn(`[assessment] targets unavailable, using section averages: ${e.message}`); return {}; }
-  }
 
   // Marks the test finished and works out its result. Safe to repeat: a late answer that is accepted is scored again.
   async function finish(db, attempt, targets) {
@@ -233,13 +223,13 @@ module.exports = (pool) => {
   // Internal: the finished baseline, question by question, for placement (analytics-progress, R-07).
   router.get('/internal/baseline/:userId', requireInternal, asyncHandler(async (req, res) => {
     res.json(await act({ user: { id: req.params.userId } }, async (_db, { attempt }) => (attempt?.status === 'finished'
-      ? { finished: true, finishedAt: attempt.finished_at, items: attempt.result.items }
+      ? { finished: true, finishedAt: attempt.finished_at, percent: attempt.result.score.percent, items: attempt.result.items }
       : { finished: false })));
   }));
 
   // Ends parts whose time is over even if the student never comes back.
   async function sweep() {
-    const due = (await pool.query(`SELECT DISTINCT a.user_id FROM attempt_parts p JOIN attempts a ON a.id = p.attempt_id WHERE p.submitted_how IS NULL AND p.deadline_at < $1 LIMIT 500`,
+    const due = (await pool.query(`SELECT DISTINCT a.user_id FROM attempt_parts p JOIN attempts a ON a.id = p.attempt_id WHERE a.kind = 'baseline' AND p.submitted_how IS NULL AND p.deadline_at < $1 LIMIT 500`,
       [new Date(Date.now() - E.SAVE_GRACE_MS)])).rows;
     for (const r of due) {
       const targets = await targetsFor(r.user_id);

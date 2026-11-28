@@ -8,9 +8,10 @@ import { EditorPage } from './Editor';
 import { ItemPage } from './ItemPage';
 import { ItemsPage, ReviewPage } from './Items';
 import { ImportPage, LibraryPage } from './LibraryImport';
+import { ReportsPage } from './Reports';
 import { studio, type Status } from './shared';
 
-type Stats = { counts: { type: string; status: Status; n: number; mine: number }[]; publishedQuestions: number };
+type Stats = { counts: { type: string; status: Status; n: number; mine: number }[]; publishedQuestions: number; reportedQuestions: number };
 
 function Home() {
   const { user } = useSession();
@@ -25,7 +26,7 @@ function Home() {
       <PageHead title={`Hello, ${user?.fullName.split(' ')[0]}`}>{reviewer ? <Link className="btn" to="/app/review">Open the review queue</Link> : <><Link className="btn" to="/app/items/new?type=question">New question</Link><Link className="btn outline" to="/app/items/new?type=concept_note">Write a lesson</Link></>}</PageHead>
       <div className="statgrid">
         {reviewer
-          ? [tile(sum('in_review'), 'Waiting for review', '/app/review'), tile(sum('sent_back'), 'Sent back to writers', '/app/items?status=sent_back'), tile(data.publishedQuestions, 'Studio questions students see', '/app/items?type=question&status=approved')]
+          ? [tile(sum('in_review'), 'Waiting for review', '/app/review'), tile(data.reportedQuestions, 'Questions with reported problems', '/app/reports'), tile(sum('sent_back'), 'Sent back to writers', '/app/items?status=sent_back'), tile(data.publishedQuestions, 'Studio questions students see', '/app/items?type=question&status=approved')]
           : [tile(sum('draft', true), 'My drafts', '/app/items?mine=true&status=draft'), tile(sum('sent_back', true), 'Sent back to me', '/app/items?mine=true&status=sent_back'), tile(sum('in_review', true), 'My items in review', '/app/items?mine=true&status=in_review'), tile(sum('approved', true), 'My approved items', '/app/items?mine=true&status=approved')]}
       </div>
       {!reviewer && sum('sent_back', true) > 0 && <Notice tone="warn" title="A reviewer sent something back">Open it to read the note, fix it and send it again.</Notice>}
@@ -44,7 +45,7 @@ export const contentModule: ConsoleModule = {
   menu: (role) => {
     const common = [{ to: '/app/items', label: 'Content', icon: 'square' as const }, { to: '/app/library', label: 'Mistake library', icon: 'alert' as const }, { to: '/app/import', label: 'Import', icon: 'tests' as const }];
     return role === 'content_reviewer'
-      ? [{ to: '/app', label: 'Home', icon: 'home', end: true }, { to: '/app/review', label: 'Review queue', icon: 'check' }, ...common, { to: '/app/statistics', label: 'Question statistics', icon: 'chart', soon: true }]
+      ? [{ to: '/app', label: 'Home', icon: 'home', end: true }, { to: '/app/review', label: 'Review queue', icon: 'check' }, { to: '/app/reports', label: 'Reported problems', icon: 'alert' }, ...common, { to: '/app/statistics', label: 'Question statistics', icon: 'chart', soon: true }]
       : [{ to: '/app', label: 'Home', icon: 'home', end: true }, ...common, { to: '/app/sources', label: 'Source library', icon: 'flag', soon: true }];
   },
   Routes: () => (
@@ -55,6 +56,7 @@ export const contentModule: ConsoleModule = {
       <Route path="items/:id" element={<ItemPage />} />
       <Route path="items/:id/edit" element={<EditorPage />} />
       <Route path="review" element={<ReviewPage />} />
+      <Route path="reports" element={<ReportsPage />} />
       <Route path="library" element={<LibraryPage />} />
       <Route path="import" element={<ImportPage />} />
       <Route path="sources" element={<SoonSources />} />

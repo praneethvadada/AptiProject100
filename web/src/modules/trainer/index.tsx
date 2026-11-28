@@ -5,6 +5,9 @@ import { Loading, PageHead, Problem, authedGet, when } from '../../shell/kit';
 import { useSession } from '../../lib/session';
 import type { ConsoleModule } from '../../shell/registry';
 import { OpenTopicsPage } from './OpenTopics';
+import { TestRoutes } from './tests';
+import { ResultRoutes } from './results';
+import { LiveRoutes } from './live';
 
 function Home() {
   const { user } = useSession();
@@ -50,9 +53,9 @@ export const trainerModule: ConsoleModule = {
     { to: '/app', label: 'My batches', icon: 'users', end: true },
     { to: '/app/open-topics', label: 'Open topics early', icon: 'lock' },
     { to: '/app/guides', label: 'Trainer guides', icon: 'square', soon: true },
-    { to: '/app/live', label: 'Live session', icon: 'target', soon: true },
-    { to: '/app/tests', label: 'Test builder', icon: 'tests', soon: true },
-    { to: '/app/results', label: 'Batch results', icon: 'chart', soon: true },
+    { to: '/app/live', label: 'Live session', icon: 'target' },
+    { to: '/app/tests', label: 'Tests', icon: 'tests' },
+    { to: '/app/results', label: 'Batch results', icon: 'chart' },
   ],
-  Routes: () => <Routes><Route index element={<Home />} /><Route path="batches/:id" element={<Batch />} /><Route path="open-topics" element={<OpenTopicsPage />} /><Route path="*" element={<Home />} /></Routes>,
+  Routes: () => <Routes><Route index element={<Home />} /><Route path="batches/:id" element={<Batch />} /><Route path="open-topics" element={<OpenTopicsPage />} /><Route path="tests/*" element={<TestRoutes />} /><Route path="results/*" element={<ResultRoutes />} /><Route path="live/*" element={<LiveRoutes />} /><Route path="*" element={<Home />} /></Routes>,
 };

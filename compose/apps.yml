@@ -8,6 +8,9 @@ services:
       - "${WEB_PORT:-13000}:3000"
     environment:
       API_URL: http://api-gateway:8080
+      # Where "Staff or admin? Sign in here" leads. Empty: the staff console on the same computer, port STAFF_PORT.
+      STAFF_SIGNIN_URL: ${STAFF_SIGNIN_URL:-}
+      STAFF_PORT: ${WEB_ADMIN_PORT:-13001}
       PROXY_KEY: ${PROXY_KEY:-dev-proxy-key}   # lets the gateway trust the visitor address this server passes on
       TRUSTED_HOPS: ${TRUSTED_HOPS:-0}         # load balancers in front of this app (0 = none: the connection's own address is used)
     networks: [public]

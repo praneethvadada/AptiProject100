@@ -51,3 +51,13 @@
   .prose-lesson ul { margin: 0 0 0.75rem; padding-left: 1.25rem; list-style: disc; }
   .prose-lesson li { margin-bottom: 0.35rem; }
 }
+
+/* Light mode (R-16; wireframe L1-S8): for slow connections and small phones. Not in a layer, so it wins over utilities.
+   System fonts (the web fonts are then never downloaded), nothing moving, and the dark mission card drawn plain. */
+html[data-light] { --font-sans: system-ui, sans-serif; --font-display: system-ui, sans-serif; }
+html[data-light] *, html[data-light] *::before, html[data-light] *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; box-shadow: none !important; }
+html[data-light] .mission-card { background: #fff; color: var(--color-ink); border: 1.5px solid var(--color-violet); }
+html[data-light] .mission-card h2 { color: var(--color-ink); }
+html[data-light] .mission-card p { color: var(--color-slate); }
+html[data-light] .mission-card p:first-child { color: var(--color-violet); }
+html[data-light] .mission-card :is(a, button) { border: 1.5px solid var(--color-violet); color: var(--color-violet); }

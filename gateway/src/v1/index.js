@@ -3,6 +3,7 @@
 // to the auth, content and analyticsprogress services over the private network.
 const express = require('express');
 const crypto = require('crypto');
+const { Readable } = require('stream');
 const jwt = require('jsonwebtoken');
 const { z } = require('zod');
 const config = require('../config');
@@ -247,6 +248,44 @@ if (DEV) router.get('/dev/last-otp', (req, res) => {
   return code ? res.json({ code }) : res.status(404).json({ error: 'not_found', message: 'No code has been sent to that destination.' });
 });
 
+// ---- under 18: asking a parent or guardian, and the guardian's own page (wireframes J4 to J6) ----
+const lastLink = new Map();      // dev only: the link each guardian number was sent, in place of an SMS
+const GuardianNumber = z.object({ guardianMobile: z.string().max(20).optional() });
+const GuardianAnswer = z.object({ agree: z.boolean(), confirmAdult: z.boolean().optional(), code: z.string().regex(/^\d{6}$/, 'Enter the 6-digit code.').optional() });
+const GuardianCode = z.object({ code: z.string().regex(/^\d{6}$/, 'Enter the 6-digit code.') });
+router.get('/guardian/request', authed, h(async (req, res) => res.json(await must('auth', `/internal/v1/guardian/${req.user.id}`))));
+router.post('/guardian/request', authed, h(async (req, res) => {
+  const r = await call('auth', `/internal/v1/guardian/${req.user.id}`, { method: 'POST', body: parse(GuardianNumber, req.body) });
+  if (!r.ok) throw new V1Error(r.status, String(r.json?.error ?? 'internal_error').toLowerCase(), r.json?.message ?? 'Something went wrong. Please try again.', r.json?.details);
+  const { devTarget, devLink, ...sent } = r.json;       // the link is the guardian's: it never goes to the learner's screen
+  if (DEV && devLink) { lastLink.set(devTarget, devLink); console.log(`[v1] guardian link for ${devTarget}: ${devLink}`); }
+  res.json(sent);
+}));
+if (DEV) router.get('/dev/last-guardian-link', (req, res) => {
+  const link = lastLink.get(normaliseMobile(String(req.query.destination || '')));
+  return link ? res.json({ link }) : res.status(404).json({ error: 'not_found', message: 'No request has been sent to that number.' });
+});
+// No sign-in here: the link names the request, and a code to the guardian's own phone is what counts.
+async function consentCall(req, rest = '', options) {
+  const r = await call('auth', `/guardian/consent/${encodeURIComponent(req.params.token)}${rest}`, options);
+  if (r.ok) return r.json;
+  const { code = 'internal_error', error: message, attemptsLeft, retryAfterSec } = r.json ?? {};
+  if (code === 'OTP_WRONG') throw new V1Error(400, 'otp_wrong_code', `That code does not match. You have ${attemptsLeft ?? 0} ${attemptsLeft === 1 ? 'try' : 'tries'} left for this code.`);
+  if (code === 'OTP_EXPIRED') throw new V1Error(400, 'otp_expired', 'That code has expired. Codes work for 5 minutes. Ask for a new one.');
+  if (code === 'OTP_LOCKED') throw new V1Error(429, 'otp_locked', 'Too many wrong tries. Ask for a new code.');
+  if (code === 'OTP_RESEND_WAIT') throw new V1Error(429, 'otp_resend_too_soon', `You can ask for a new code in ${retryAfterSec} seconds.`, { retryAfterSeconds: retryAfterSec });
+  if (code === 'OTP_TOO_MANY_SENDS') throw new V1Error(429, 'otp_limit_reached', 'Several codes have been sent to this number. Try again in an hour.');
+  throw new V1Error(r.status, String(code).toLowerCase(), message ?? 'Something went wrong. Please try again.');
+}
+router.get('/guardian/consent/:token', h(async (req, res) => { res.set('Cache-Control', 'no-store'); res.json(await consentCall(req)); }));
+router.post('/guardian/consent/:token/code', h(async (req, res) => {
+  const sent = await consentCall(req, '/otp', { method: 'POST', body: {} });
+  if (DEV && sent.devOtp) { lastOtp.set(sent.devTarget, sent.devOtp); console.log(`[v1] agreement code for ${sent.devTarget}: ${sent.devOtp}`); }
+  res.json({ maskedTarget: sent.maskedTarget, resendAfterSeconds: sent.resendAfterSec });
+}));
+router.post('/guardian/consent/:token/respond', h(async (req, res) => res.json(await consentCall(req, '/respond', { method: 'POST', body: parse(GuardianAnswer, req.body) }))));
+router.post('/guardian/consent/:token/withdraw', h(async (req, res) => res.json(await consentCall(req, '/withdraw', { method: 'POST', body: parse(GuardianCode, req.body) }))));
+
 // ---- the signed-in person ----
 router.get('/me', authed, h(async (req, res) => res.json(toMe(await person(req.user.id)))));
 
@@ -348,9 +387,10 @@ const Start = z.preprocess((v) => (v && typeof v === 'object' && !v.kind ? { ...
   z.object({ kind: z.literal('topic'), topicId: z.string().min(1).max(80), level: z.number().int().min(1).max(3).nullable().optional(), count: z.number().int().min(1).max(10).optional() }),
   z.object({ kind: z.literal('review') }),
   z.object({ kind: z.literal('mistakes') }),
+  z.object({ kind: z.literal('warmup') }),
   z.object({ kind: z.literal('contrast'), remedialId: z.string().uuid() }),
 ]));
-const SESSION_NAMES = { review: 'Mixed review', mistakes: 'My mistakes', contrast: 'Contrast set' };
+const SESSION_NAMES = { review: 'Mixed review', mistakes: 'My mistakes', contrast: 'Contrast set', warmup: 'Warm-up' };
 const mixed = (kind) => ({ id: 'mixed', code: null, name: SESSION_NAMES[kind] ?? 'Practice' });
 // Topic id -> { id, code, name }, for lists that span several topics.
 async function topicNames() {
@@ -358,7 +398,7 @@ async function topicNames() {
   const map = new Map(rm.topics.map((t) => [t.slug, { id: t.slug, code: t.code, name: t.name }]));
   return (slug) => map.get(slug) ?? { id: slug, code: null, name: slug };
 }
-const Answer = z.object({ questionId: z.string().uuid(), optionKey: z.enum(['A', 'B', 'C', 'D', 'E']), sure: z.boolean(), seconds: z.number().int().min(0).max(3600) });
+const Answer = z.object({ questionId: z.string().uuid(), optionKey: z.enum(['A', 'B', 'C', 'D', 'E']), sure: z.boolean(), seconds: z.number().int().min(0).max(3600), answeredAt: z.string().datetime().optional() });
 const sessionId = (req) => encodeURIComponent(req.params.sid);
 
 // What a student sees before practising a topic: where they are, what Practised needs, their pace and how many questions there are.
@@ -384,16 +424,22 @@ router.post('/practice/sessions', authed, h(async (req, res) => {
   res.status(201).json(await asUser(req.user, 'quizpractice', '/practice/sessions', { method: 'POST', body }));
 }));
 
-router.get('/practice/sessions/:sid', authed, h(async (req, res) => {
-  requireConsent(await person(req.user.id));
-  const s = await asUser(req.user, 'quizpractice', `/practice/sessions/${sessionId(req)}`);
+// A session with its topic (or topics) named.
+async function sessionNamed(s) {
   if (s.session.kind !== 'topic') {
     const name = await topicNames();
-    return res.json({ ...s, topic: mixed(s.session.kind), questions: s.questions.map((q) => ({ ...q, topic: name(q.topicSlug) })) });
+    return { ...s, topic: mixed(s.session.kind), questions: s.questions.map((q) => ({ ...q, topic: name(q.topicSlug) })) };
   }
   const t = await topicOf(s.session.topicSlug);
-  res.json({ ...s, topic: { id: t.slug, code: t.code ?? null, name: t.name } });
-}));
+  return { ...s, topic: { id: t.slug, code: t.code ?? null, name: t.name } };
+}
+// `pack` adds the answer key, so the phone can show feedback while offline (R-16).
+for (const [path, upstream] of [['/practice/sessions/:sid', ''], ['/practice/sessions/:sid/pack', '/pack']]) {
+  router.get(path, authed, h(async (req, res) => {
+    requireConsent(await person(req.user.id));
+    res.json(await sessionNamed(await asUser(req.user, 'quizpractice', `/practice/sessions/${sessionId(req)}${upstream}`)));
+  }));
+}
 
 router.post('/practice/sessions/:sid/answers', authed, h(async (req, res) => {
   requireConsent(await person(req.user.id));
@@ -445,6 +491,72 @@ router.get('/practice/remedials/:id', authed, h(async (req, res) => {
   res.json({ ...rest, topic: name(topicSlug) });
 }));
 
+// ---- tests made by staff, taken by students (R-18; AS-04, AS-05) ----
+const ExamSave = z.object({
+  deviceId: z.string().min(8).max(64), attemptId: z.string().uuid().optional(), stage: z.number().int().min(1).max(10),
+  changes: z.array(z.object({ questionId: z.string().uuid(), optionKey: z.enum(['A', 'B', 'C', 'D', 'E']).nullable(), flagged: z.boolean(), seconds: z.number().int().min(0).max(36_000), at: z.number().int().positive() })).max(200),
+  events: z.array(z.object({ id: z.string().uuid(), kind: z.enum(['left', 'fullscreen_exit']), at: z.number().int().positive(), seconds: z.number().int().min(0).max(36_000) })).max(100).optional(),
+});
+const exam = (method, path, schema, to) => router[method](path, authed, h(async (req, res) => {
+  requireConsent(await person(req.user.id));
+  const body = schema ? parse(schema(), req.body) : undefined;
+  res.json(await asUser(req.user, 'assessment', to(req), { method: method.toUpperCase(), body }));
+}));
+const testPath = (rest = '') => (req) => `/my/tests/${encodeURIComponent(req.params.id)}${rest}`;
+exam('get', '/tests', null, () => '/my/tests');
+exam('get', '/tests/:id', null, testPath());
+exam('post', '/tests/:id/start', () => Device.extend({ newAttempt: z.boolean().optional() }), testPath('/start'));
+exam('get', '/tests/:id/attempt', null, (req) => `${testPath('/attempt')(req)}${req.query.deviceId ? `?deviceId=${encodeURIComponent(String(req.query.deviceId))}` : ''}`);
+exam('post', '/tests/:id/take', () => Device, testPath('/take'));
+exam('put', '/tests/:id/answers', () => ExamSave, testPath('/answers'));
+exam('post', '/tests/:id/parts/:stage/submit', () => Device, (req) => testPath(`/parts/${Number(req.params.stage)}/submit`)(req));
+// Results and solutions (R-19), with the topics named. ?attempt=n picks an earlier attempt.
+const attemptQuery = (req) => (req.query.attempt === undefined ? '' : `?attempt=${Number(req.query.attempt) || 0}`);
+router.get('/tests/:id/result', authed, h(async (req, res) => {
+  requireConsent(await person(req.user.id));
+  const [r, name] = await Promise.all([asUser(req.user, 'assessment', `${testPath('/result')(req)}${attemptQuery(req)}`), topicNames()]);
+  res.json({ ...r, topics: r.topics.map(({ slug, ...t }) => ({ topic: name(slug), ...t })), workOn: r.workOn.map(({ slug, why }) => ({ topic: name(slug), why })) });
+}));
+router.get('/tests/:id/solutions', authed, h(async (req, res) => {
+  requireConsent(await person(req.user.id));
+  const [r, name] = await Promise.all([asUser(req.user, 'assessment', `${testPath('/solutions')(req)}${attemptQuery(req)}`), topicNames()]);
+  res.json({ ...r, sections: r.sections.map((s) => ({ ...s, questions: s.questions.map(({ topicSlug, ...q }) => ({ ...q, topic: name(topicSlug) })) })) });
+}));
+
+// ---- live classroom (R-22; LC-01, LC-02): join with the code, read the class, vote, and hear of changes ----
+const LiveJoin = z.object({ code: z.string().min(1).max(20) });
+const LiveVote = z.object({ no: z.number().int().min(1).max(100), optionKey: z.enum(['A', 'B', 'C', 'D', 'E']) });
+const livePath = (req, rest = '') => `/my/sessions/${encodeURIComponent(req.params.id)}${rest}`;
+// The batch a live class would be for. Joining goes by the batch, however the student came to be in it.
+router.get('/live', authed, h(async (req, res) => {
+  const scope = await call('auth', `/internal/scope/${req.user.id}`);
+  const id = req.user.role === 'student' ? scope.json?.batchIds?.[0] : null;
+  const found = id ? await call('auth', `/internal/batches/${id}`) : null;
+  if (!scope.ok || (found && !found.ok)) throw new V1Error(503, 'internal_error', 'Your batch cannot be read just now. Please try again.');
+  const b = found?.json.batch;
+  res.json({ batch: b ? { name: b.name, collegeName: b.collegeName } : null });
+}));
+router.post('/live/join', authed, h(async (req, res) => {
+  requireConsent(await person(req.user.id));
+  res.json(await asUser(req.user, 'live-classroom', '/my/join', { method: 'POST', body: parse(LiveJoin, req.body) }));
+}));
+router.get('/live/:id', authed, h(async (req, res) => res.json(await asUser(req.user, 'live-classroom', livePath(req)))));
+router.put('/live/:id/vote', authed, h(async (req, res) => {
+  requireConsent(await person(req.user.id));
+  res.json(await asUser(req.user, 'live-classroom', livePath(req, '/vote'), { method: 'PUT', body: parse(LiveVote, req.body) }));
+}));
+// Server-sent events: passed through as they come, and let go of when the phone goes.
+router.get('/live/:id/events', authed, h(async (req, res) => {
+  const stop = new AbortController();
+  res.on('close', () => stop.abort());
+  const r = await fetch(urlOf('live-classroom') + livePath(req, '/events'), { headers: { 'x-user-id': req.user.id, 'x-user-role': req.user.role }, signal: stop.signal });
+  if (!r.ok) { const j = await r.json().catch(() => null); throw new V1Error(r.status, String(j?.code ?? 'internal_error').toLowerCase(), j?.error ?? 'Something went wrong. Please try again.'); }
+  res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform', 'X-Accel-Buffering': 'no' });
+  const body = Readable.fromWeb(r.body);
+  body.on('error', () => res.end());       // the service ended it, or the phone left
+  body.pipe(res);
+}));
+
 // ---- baseline test (R-06; BT-01, BT-02, BT-04) ----
 // One test per student. The assessment service keeps the clock and the answers; the app sends them as they are given.
 const Device = z.object({ deviceId: z.string().min(8).max(64) });
@@ -488,7 +600,53 @@ router.post('/plan', authed, h(async (req, res) => {
   res.json(await planView(await asUser(req.user, 'analyticsprogress', '/plan', { method: 'POST', body: b })));
 }));
 
-router.get('/content/topics/:id/lesson', authed, h(async (req, res) => {
+// ---- the daily plan (R-08; LP-06, FD-02) ----
+router.get('/today', authed, h(async (req, res) => {
+  const p = await person(req.user.id);
+  requireConsent(p);
+  const limit = featuresOf(p).topicsPerWeek;   // the free plan's limit on starting lessons
+  const [day, name] = await Promise.all([asUser(req.user, 'analyticsprogress', `/today${limit === null ? '' : `?topicsPerWeek=${limit}`}`), topicNames()]);
+  const topic = day.topic ? (({ slug, ...rest }) => ({ ...name(slug), ...rest }))(day.topic) : null;
+  res.json({ ...day, topic, warmup: { focus: day.warmup.focus.map((slug) => name(slug)) } });
+}));
+
+// ---- speed drills and the speed report (R-14; SP-05/06) ----
+const Drill = z.object({ kind: z.enum(['sprint', 'calculation', 'shortcut', 'recognition']), skill: z.string().max(40).nullable().optional() });
+const DrillAnswers = z.object({ answers: z.array(z.object({ n: z.number().int().min(1), value: z.number().int().nullable().optional(), topic: z.string().max(80).optional(), step: z.string().max(200).optional(), ms: z.number().int().min(0).max(3_600_000) })).max(200) });
+const drill = (method, path, schema, to) => router[method](path, authed, h(async (req, res) => {
+  requireConsent(await person(req.user.id));
+  const body = schema ? parse(schema, req.body) : undefined;
+  res.status(method === 'post' && path === '/drills' ? 201 : 200).json(await asUser(req.user, 'quizpractice', to(req), { method: method.toUpperCase(), body }));
+}));
+drill('get', '/drills', null, () => '/drills');
+drill('post', '/drills', Drill, () => '/drills');
+drill('get', '/drills/:id', null, (req) => `/drills/${encodeURIComponent(req.params.id)}`);
+drill('post', '/drills/:id/finish', DrillAnswers, (req) => `/drills/${encodeURIComponent(req.params.id)}/finish`);
+router.get('/speed', authed, h(async (req, res) => {
+  requireConsent(await person(req.user.id));
+  const [r, name] = await Promise.all([asUser(req.user, 'analyticsprogress', '/speed'), topicNames()]);
+  res.json({ ...r, topics: r.topics.map(({ slug, ...t }) => ({ topic: name(slug), ...t })) });
+}));
+
+// ---- the progress page (R-15; RP-01) and reporting a problem with a question (RA-04) ----
+router.get('/dashboard', authed, h(async (req, res) => {
+  requireConsent(await person(req.user.id));
+  const [d, summary, name] = await Promise.all([asUser(req.user, 'analyticsprogress', '/dashboard'),
+    asUser(req.user, 'quizpractice', '/practice/review-summary').catch((e) => { console.warn(`[v1] mistake book unavailable: ${e.message}`); return null; }), topicNames()]);
+  res.json({
+    ...d, speed: d.speed.map(({ slug, ...t }) => ({ topic: name(slug), ...t })),
+    mistakes: { ...d.mistakes, common: d.mistakes.common.map(({ slug, ...m }) => ({ ...m, topic: name(slug) })), book: summary?.mistakes.open ?? null, lessons: summary?.remedials.length ?? null },
+  });
+}));
+const Report = z.object({ reason: z.enum(['wrong_answer', 'unclear', 'missing_figure', 'other']), note: z.string().trim().max(500, 'Keep the note under 500 characters.').nullable().optional() });
+router.post('/practice/sessions/:sid/questions/:qid/report', authed, h(async (req, res) => {
+  requireConsent(await person(req.user.id));
+  const b = parse(Report, req.body);
+  res.status(201).json(await asUser(req.user, 'quizpractice', `/practice/sessions/${sessionId(req)}/questions/${encodeURIComponent(req.params.qid)}/report`, { method: 'POST', body: b }));
+}));
+
+// The lesson, once this student may read it.
+async function lessonFor(req) {
   const p = await person(req.user.id);
   requireConsent(p);
   const lesson = await lessonOf(req.params.id);
@@ -501,7 +659,20 @@ router.get('/content/topics/:id/lesson', authed, h(async (req, res) => {
   if (lesson.status === 'published' && !st.started && f.topicsPerWeek !== null) {
     await must('analyticsprogress', `/internal/v1/limit/${req.user.id}/${encodeURIComponent(req.params.id)}?limit=${f.topicsPerWeek}&topicName=${encodeURIComponent(lesson.topicName)}`);
   }
-  res.json({ ...lesson, progress: st.progress, notifyRequested: st.watching, bookmarks: st.bookmarks });
+  return { ...lesson, progress: st.progress, notifyRequested: st.watching, bookmarks: st.bookmarks };
+}
+
+// Light mode (R-16): pictures are left out of the lesson and fetched one at a time, only when asked for.
+const kilobytes = (dataUrl) => Math.max(1, Math.round((dataUrl.length * 3) / 4 / 1024));
+const withoutPictures = (lesson) => ({ ...lesson, chunks: lesson.chunks.map((c) => (c.diagram ? { ...c, diagram: { src: '', alt: c.diagram.alt, later: true, kb: kilobytes(c.diagram.src) } } : c)) });
+router.get('/content/topics/:id/lesson', authed, h(async (req, res) => {
+  const lesson = await lessonFor(req);
+  res.json(req.query.light === '1' ? withoutPictures(lesson) : lesson);
+}));
+router.get('/content/topics/:id/parts/:order/diagram', authed, h(async (req, res) => {
+  const part = (await lessonFor(req)).chunks.find((c) => c.order === Number(req.params.order));
+  if (!part?.diagram) throw new V1Error(404, 'not_found', 'That picture could not be found.');
+  res.json(part.diagram);
 }));
 
 router.get('/content/bookmarks', authed, h(async (req, res) => {
