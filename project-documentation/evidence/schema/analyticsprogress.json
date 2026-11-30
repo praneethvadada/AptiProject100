@@ -1,0 +1,924 @@
+{
+ "tables": [
+  {
+   "name": "activity",
+   "columns": [
+    {
+     "name": "user_id",
+     "type": "uuid",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "day",
+     "type": "date",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "kind",
+     "type": "text",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "topic_slug",
+     "type": "text",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "n",
+     "type": "integer",
+     "notnull": true,
+     "default": "0"
+    }
+   ],
+   "constraints": [
+    {
+     "name": "activity_kind_check",
+     "type": "c",
+     "def": "CHECK ((kind = ANY (ARRAY['lesson'::text, 'practice'::text])))",
+     "ref": null
+    },
+    {
+     "name": "activity_pkey",
+     "type": "p",
+     "def": "PRIMARY KEY (user_id, day, kind, topic_slug)",
+     "ref": null
+    }
+   ],
+   "indexes": [
+    "CREATE UNIQUE INDEX activity_pkey ON public.activity USING btree (user_id, day, kind, topic_slug)"
+   ]
+  },
+  {
+   "name": "answer_log",
+   "columns": [
+    {
+     "name": "id",
+     "type": "bigint",
+     "notnull": true,
+     "default": "nextval('answer_log_id_seq'::regclass)"
+    },
+    {
+     "name": "user_id",
+     "type": "uuid",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "topic_slug",
+     "type": "text",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "session_id",
+     "type": "uuid",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "question_no",
+     "type": "integer",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "correct",
+     "type": "boolean",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "sure",
+     "type": "boolean",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "seconds",
+     "type": "integer",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "mistake_code",
+     "type": "text",
+     "notnull": false,
+     "default": null
+    },
+    {
+     "name": "mistake_title",
+     "type": "text",
+     "notnull": false,
+     "default": null
+    },
+    {
+     "name": "created_at",
+     "type": "timestamp with time zone",
+     "notnull": true,
+     "default": "now()"
+    },
+    {
+     "name": "pace",
+     "type": "text",
+     "notnull": true,
+     "default": "'steady'::text"
+    },
+    {
+     "name": "level",
+     "type": "integer",
+     "notnull": true,
+     "default": "1"
+    },
+    {
+     "name": "session_kind",
+     "type": "text",
+     "notnull": true,
+     "default": "'topic'::text"
+    }
+   ],
+   "constraints": [
+    {
+     "name": "answer_log_level_check",
+     "type": "c",
+     "def": "CHECK (((level >= 1) AND (level <= 3)))",
+     "ref": null
+    },
+    {
+     "name": "answer_log_pace_check",
+     "type": "c",
+     "def": "CHECK ((pace = ANY (ARRAY['learning'::text, 'steady'::text, 'test'::text, 'exam_ready'::text])))",
+     "ref": null
+    },
+    {
+     "name": "answer_log_pkey",
+     "type": "p",
+     "def": "PRIMARY KEY (id)",
+     "ref": null
+    },
+    {
+     "name": "answer_log_session_id_question_no_key",
+     "type": "u",
+     "def": "UNIQUE (session_id, question_no)",
+     "ref": null
+    }
+   ],
+   "indexes": [
+    "CREATE UNIQUE INDEX answer_log_pkey ON public.answer_log USING btree (id)",
+    "CREATE UNIQUE INDEX answer_log_session_id_question_no_key ON public.answer_log USING btree (session_id, question_no)",
+    "CREATE INDEX answer_log_session_idx ON public.answer_log USING btree (user_id, topic_slug, session_id)",
+    "CREATE INDEX answer_log_user_topic_idx ON public.answer_log USING btree (user_id, topic_slug, id DESC)"
+   ]
+  },
+  {
+   "name": "daily_plans",
+   "columns": [
+    {
+     "name": "user_id",
+     "type": "uuid",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "day",
+     "type": "date",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "topic_slug",
+     "type": "text",
+     "notnull": false,
+     "default": null
+    },
+    {
+     "name": "lesson_from",
+     "type": "integer",
+     "notnull": true,
+     "default": "0"
+    },
+    {
+     "name": "created_at",
+     "type": "timestamp with time zone",
+     "notnull": true,
+     "default": "now()"
+    },
+    {
+     "name": "warmup_focus",
+     "type": "text[]",
+     "notnull": false,
+     "default": null
+    }
+   ],
+   "constraints": [
+    {
+     "name": "daily_plans_pkey",
+     "type": "p",
+     "def": "PRIMARY KEY (user_id, day)",
+     "ref": null
+    }
+   ],
+   "indexes": [
+    "CREATE UNIQUE INDEX daily_plans_pkey ON public.daily_plans USING btree (user_id, day)"
+   ]
+  },
+  {
+   "name": "pace_changes",
+   "columns": [
+    {
+     "name": "id",
+     "type": "bigint",
+     "notnull": true,
+     "default": "nextval('pace_changes_id_seq'::regclass)"
+    },
+    {
+     "name": "user_id",
+     "type": "uuid",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "topic_slug",
+     "type": "text",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "from_stage",
+     "type": "text",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "to_stage",
+     "type": "text",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "kind",
+     "type": "text",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "changed_by",
+     "type": "uuid",
+     "notnull": false,
+     "default": null
+    },
+    {
+     "name": "reason",
+     "type": "text",
+     "notnull": false,
+     "default": null
+    },
+    {
+     "name": "created_at",
+     "type": "timestamp with time zone",
+     "notnull": true,
+     "default": "now()"
+    }
+   ],
+   "constraints": [
+    {
+     "name": "pace_changes_kind_check",
+     "type": "c",
+     "def": "CHECK ((kind = ANY (ARRAY['auto'::text, 'trainer'::text])))",
+     "ref": null
+    },
+    {
+     "name": "pace_changes_pkey",
+     "type": "p",
+     "def": "PRIMARY KEY (id)",
+     "ref": null
+    }
+   ],
+   "indexes": [
+    "CREATE UNIQUE INDEX pace_changes_pkey ON public.pace_changes USING btree (id)",
+    "CREATE INDEX pace_changes_user_topic_idx ON public.pace_changes USING btree (user_id, topic_slug, id DESC)"
+   ]
+  },
+  {
+   "name": "plans",
+   "columns": [
+    {
+     "name": "user_id",
+     "type": "uuid",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "built_at",
+     "type": "timestamp with time zone",
+     "notnull": true,
+     "default": "now()"
+    },
+    {
+     "name": "start_date",
+     "type": "date",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "skip_foundations",
+     "type": "boolean",
+     "notnull": true,
+     "default": "false"
+    },
+    {
+     "name": "baseline_at",
+     "type": "timestamp with time zone",
+     "notnull": false,
+     "default": null
+    },
+    {
+     "name": "placement",
+     "type": "jsonb",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "modes",
+     "type": "jsonb",
+     "notnull": true,
+     "default": null
+    }
+   ],
+   "constraints": [
+    {
+     "name": "plans_pkey",
+     "type": "p",
+     "def": "PRIMARY KEY (user_id)",
+     "ref": null
+    }
+   ],
+   "indexes": [
+    "CREATE UNIQUE INDEX plans_pkey ON public.plans USING btree (user_id)"
+   ]
+  },
+  {
+   "name": "retention_checks",
+   "columns": [
+    {
+     "name": "user_id",
+     "type": "uuid",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "topic_slug",
+     "type": "text",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "review_day",
+     "type": "integer",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "session_id",
+     "type": "uuid",
+     "notnull": false,
+     "default": null
+    },
+    {
+     "name": "passed_at",
+     "type": "timestamp with time zone",
+     "notnull": true,
+     "default": "now()"
+    }
+   ],
+   "constraints": [
+    {
+     "name": "retention_checks_pkey",
+     "type": "p",
+     "def": "PRIMARY KEY (user_id, topic_slug, review_day)",
+     "ref": null
+    }
+   ],
+   "indexes": [
+    "CREATE UNIQUE INDEX retention_checks_pkey ON public.retention_checks USING btree (user_id, topic_slug, review_day)"
+   ]
+  },
+  {
+   "name": "streaks",
+   "columns": [
+    {
+     "name": "user_id",
+     "type": "uuid",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "current",
+     "type": "integer",
+     "notnull": true,
+     "default": "0"
+    },
+    {
+     "name": "longest",
+     "type": "integer",
+     "notnull": true,
+     "default": "0"
+    },
+    {
+     "name": "last_day",
+     "type": "date",
+     "notnull": false,
+     "default": null
+    }
+   ],
+   "constraints": [
+    {
+     "name": "streaks_pkey",
+     "type": "p",
+     "def": "PRIMARY KEY (user_id)",
+     "ref": null
+    }
+   ],
+   "indexes": [
+    "CREATE UNIQUE INDEX streaks_pkey ON public.streaks USING btree (user_id)"
+   ]
+  },
+  {
+   "name": "topic_openings",
+   "columns": [
+    {
+     "name": "id",
+     "type": "bigint",
+     "notnull": true,
+     "default": "nextval('topic_openings_id_seq'::regclass)"
+    },
+    {
+     "name": "topic_slug",
+     "type": "text",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "scope",
+     "type": "text",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "scope_id",
+     "type": "text",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "batch_id",
+     "type": "text",
+     "notnull": false,
+     "default": null
+    },
+    {
+     "name": "reason",
+     "type": "text",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "opened_by",
+     "type": "text",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "opened_by_role",
+     "type": "text",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "opened_at",
+     "type": "timestamp with time zone",
+     "notnull": true,
+     "default": "now()"
+    },
+    {
+     "name": "revoked_at",
+     "type": "timestamp with time zone",
+     "notnull": false,
+     "default": null
+    },
+    {
+     "name": "revoked_by",
+     "type": "text",
+     "notnull": false,
+     "default": null
+    },
+    {
+     "name": "revoke_reason",
+     "type": "text",
+     "notnull": false,
+     "default": null
+    }
+   ],
+   "constraints": [
+    {
+     "name": "topic_openings_reason_check",
+     "type": "c",
+     "def": "CHECK ((length(btrim(reason)) >= 3))",
+     "ref": null
+    },
+    {
+     "name": "topic_openings_scope_check",
+     "type": "c",
+     "def": "CHECK ((scope = ANY (ARRAY['student'::text, 'batch'::text])))",
+     "ref": null
+    },
+    {
+     "name": "topic_openings_pkey",
+     "type": "p",
+     "def": "PRIMARY KEY (id)",
+     "ref": null
+    }
+   ],
+   "indexes": [
+    "CREATE INDEX topic_openings_batch ON public.topic_openings USING btree (batch_id) WHERE (batch_id IS NOT NULL)",
+    "CREATE UNIQUE INDEX topic_openings_live ON public.topic_openings USING btree (topic_slug, scope, scope_id) WHERE (revoked_at IS NULL)",
+    "CREATE UNIQUE INDEX topic_openings_pkey ON public.topic_openings USING btree (id)",
+    "CREATE INDEX topic_openings_scope ON public.topic_openings USING btree (scope, scope_id) WHERE (revoked_at IS NULL)"
+   ]
+  },
+  {
+   "name": "topic_pace",
+   "columns": [
+    {
+     "name": "user_id",
+     "type": "uuid",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "topic_slug",
+     "type": "text",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "stage",
+     "type": "text",
+     "notnull": true,
+     "default": "'learning'::text"
+    },
+    {
+     "name": "stage_since",
+     "type": "timestamp with time zone",
+     "notnull": true,
+     "default": "now()"
+    },
+    {
+     "name": "updated_at",
+     "type": "timestamp with time zone",
+     "notnull": true,
+     "default": "now()"
+    }
+   ],
+   "constraints": [
+    {
+     "name": "topic_pace_stage_check",
+     "type": "c",
+     "def": "CHECK ((stage = ANY (ARRAY['learning'::text, 'steady'::text, 'test'::text, 'exam_ready'::text])))",
+     "ref": null
+    },
+    {
+     "name": "topic_pace_pkey",
+     "type": "p",
+     "def": "PRIMARY KEY (user_id, topic_slug)",
+     "ref": null
+    }
+   ],
+   "indexes": [
+    "CREATE UNIQUE INDEX topic_pace_pkey ON public.topic_pace USING btree (user_id, topic_slug)"
+   ]
+  },
+  {
+   "name": "topic_progress",
+   "columns": [
+    {
+     "name": "user_id",
+     "type": "uuid",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "topic_slug",
+     "type": "text",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "status",
+     "type": "text",
+     "notnull": true,
+     "default": "'not_started'::text"
+    },
+    {
+     "name": "lesson_chunks_viewed",
+     "type": "integer",
+     "notnull": true,
+     "default": "0"
+    },
+    {
+     "name": "lesson_completed",
+     "type": "boolean",
+     "notnull": true,
+     "default": "false"
+    },
+    {
+     "name": "answers_total",
+     "type": "integer",
+     "notnull": true,
+     "default": "0"
+    },
+    {
+     "name": "answers_correct",
+     "type": "integer",
+     "notnull": true,
+     "default": "0"
+    },
+    {
+     "name": "updated_at",
+     "type": "timestamp with time zone",
+     "notnull": true,
+     "default": "now()"
+    },
+    {
+     "name": "mastered_at",
+     "type": "timestamp with time zone",
+     "notnull": false,
+     "default": null
+    },
+    {
+     "name": "demoted_at",
+     "type": "timestamp with time zone",
+     "notnull": false,
+     "default": null
+    },
+    {
+     "name": "tested_out_at",
+     "type": "timestamp with time zone",
+     "notnull": false,
+     "default": null
+    }
+   ],
+   "constraints": [
+    {
+     "name": "topic_progress_status_check",
+     "type": "c",
+     "def": "CHECK ((status = ANY (ARRAY['not_started'::text, 'learning'::text, 'practised'::text, 'mastered'::text, 'retained'::text])))",
+     "ref": null
+    },
+    {
+     "name": "topic_progress_pkey",
+     "type": "p",
+     "def": "PRIMARY KEY (user_id, topic_slug)",
+     "ref": null
+    }
+   ],
+   "indexes": [
+    "CREATE UNIQUE INDEX topic_progress_pkey ON public.topic_progress USING btree (user_id, topic_slug)"
+   ]
+  },
+  {
+   "name": "topic_reviews",
+   "columns": [
+    {
+     "name": "user_id",
+     "type": "uuid",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "topic_slug",
+     "type": "text",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "step",
+     "type": "integer",
+     "notnull": true,
+     "default": "0"
+    },
+    {
+     "name": "due_on",
+     "type": "date",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "last_review_on",
+     "type": "date",
+     "notnull": false,
+     "default": null
+    },
+    {
+     "name": "last_passed",
+     "type": "boolean",
+     "notnull": false,
+     "default": null
+    },
+    {
+     "name": "reviews_done",
+     "type": "integer",
+     "notnull": true,
+     "default": "0"
+    },
+    {
+     "name": "created_at",
+     "type": "timestamp with time zone",
+     "notnull": true,
+     "default": "now()"
+    }
+   ],
+   "constraints": [
+    {
+     "name": "topic_reviews_pkey",
+     "type": "p",
+     "def": "PRIMARY KEY (user_id, topic_slug)",
+     "ref": null
+    }
+   ],
+   "indexes": [
+    "CREATE INDEX topic_reviews_due ON public.topic_reviews USING btree (user_id, due_on)",
+    "CREATE UNIQUE INDEX topic_reviews_pkey ON public.topic_reviews USING btree (user_id, topic_slug)"
+   ]
+  },
+  {
+   "name": "v1_bookmarks",
+   "columns": [
+    {
+     "name": "user_id",
+     "type": "uuid",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "topic_id",
+     "type": "text",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "part_order",
+     "type": "integer",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "note",
+     "type": "text",
+     "notnull": false,
+     "default": null
+    },
+    {
+     "name": "updated_at",
+     "type": "timestamp with time zone",
+     "notnull": true,
+     "default": "now()"
+    }
+   ],
+   "constraints": [
+    {
+     "name": "v1_bookmarks_pkey",
+     "type": "p",
+     "def": "PRIMARY KEY (user_id, topic_id, part_order)",
+     "ref": null
+    }
+   ],
+   "indexes": [
+    "CREATE UNIQUE INDEX v1_bookmarks_pkey ON public.v1_bookmarks USING btree (user_id, topic_id, part_order)"
+   ]
+  },
+  {
+   "name": "v1_lesson_progress",
+   "columns": [
+    {
+     "name": "user_id",
+     "type": "uuid",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "topic_id",
+     "type": "text",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "last_chunk_order",
+     "type": "integer",
+     "notnull": true,
+     "default": "0"
+    },
+    {
+     "name": "completed_at",
+     "type": "timestamp with time zone",
+     "notnull": false,
+     "default": null
+    }
+   ],
+   "constraints": [
+    {
+     "name": "v1_lesson_progress_pkey",
+     "type": "p",
+     "def": "PRIMARY KEY (user_id, topic_id)",
+     "ref": null
+    }
+   ],
+   "indexes": [
+    "CREATE UNIQUE INDEX v1_lesson_progress_pkey ON public.v1_lesson_progress USING btree (user_id, topic_id)"
+   ]
+  },
+  {
+   "name": "v1_notify",
+   "columns": [
+    {
+     "name": "user_id",
+     "type": "uuid",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "topic_id",
+     "type": "text",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "created_at",
+     "type": "timestamp with time zone",
+     "notnull": true,
+     "default": "now()"
+    }
+   ],
+   "constraints": [
+    {
+     "name": "v1_notify_pkey",
+     "type": "p",
+     "def": "PRIMARY KEY (user_id, topic_id)",
+     "ref": null
+    }
+   ],
+   "indexes": [
+    "CREATE UNIQUE INDEX v1_notify_pkey ON public.v1_notify USING btree (user_id, topic_id)"
+   ]
+  },
+  {
+   "name": "v1_topic_starts",
+   "columns": [
+    {
+     "name": "user_id",
+     "type": "uuid",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "topic_id",
+     "type": "text",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "started_at",
+     "type": "timestamp with time zone",
+     "notnull": true,
+     "default": "now()"
+    }
+   ],
+   "constraints": [
+    {
+     "name": "v1_topic_starts_pkey",
+     "type": "p",
+     "def": "PRIMARY KEY (user_id, topic_id)",
+     "ref": null
+    }
+   ],
+   "indexes": [
+    "CREATE UNIQUE INDEX v1_topic_starts_pkey ON public.v1_topic_starts USING btree (user_id, topic_id)",
+    "CREATE INDEX v1_topic_starts_week_idx ON public.v1_topic_starts USING btree (user_id, started_at)"
+   ]
+  }
+ ],
+ "migrations": [
+  "1700000000000_baseline",
+  "1700000000001_progress_schema",
+  "1700000000002_v1_learning",
+  "1700000000003_mastery_pace",
+  "1700000000004_topic_openings",
+  "1700000000005_spaced_review",
+  "1700000000006_plans",
+  "1700000000007_daily_plan",
+  "1700000000008_daily_focus"
+ ]
+}

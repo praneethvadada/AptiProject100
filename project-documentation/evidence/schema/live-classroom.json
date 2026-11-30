@@ -1,0 +1,345 @@
+{
+ "tables": [
+  {
+   "name": "participants",
+   "columns": [
+    {
+     "name": "session_id",
+     "type": "uuid",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "user_id",
+     "type": "uuid",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "name",
+     "type": "text",
+     "notnull": false,
+     "default": null
+    },
+    {
+     "name": "roll_number",
+     "type": "text",
+     "notnull": false,
+     "default": null
+    },
+    {
+     "name": "joined_at",
+     "type": "timestamp with time zone",
+     "notnull": true,
+     "default": "now()"
+    },
+    {
+     "name": "missed",
+     "type": "integer",
+     "notnull": true,
+     "default": "0"
+    },
+    {
+     "name": "joined_during",
+     "type": "integer",
+     "notnull": false,
+     "default": null
+    },
+    {
+     "name": "seen_at",
+     "type": "timestamp with time zone",
+     "notnull": true,
+     "default": "now()"
+    }
+   ],
+   "constraints": [
+    {
+     "name": "participants_session_id_fkey",
+     "type": "f",
+     "def": "FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE CASCADE",
+     "ref": "sessions"
+    },
+    {
+     "name": "participants_pkey",
+     "type": "p",
+     "def": "PRIMARY KEY (session_id, user_id)",
+     "ref": null
+    }
+   ],
+   "indexes": [
+    "CREATE UNIQUE INDEX participants_pkey ON public.participants USING btree (session_id, user_id)"
+   ]
+  },
+  {
+   "name": "session_questions",
+   "columns": [
+    {
+     "name": "session_id",
+     "type": "uuid",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "no",
+     "type": "integer",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "question_id",
+     "type": "uuid",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "topic_slug",
+     "type": "text",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "level",
+     "type": "integer",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "stem",
+     "type": "text",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "options",
+     "type": "jsonb",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "correct_key",
+     "type": "text",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "shown_at",
+     "type": "timestamp with time zone",
+     "notnull": false,
+     "default": null
+    },
+    {
+     "name": "revealed_at",
+     "type": "timestamp with time zone",
+     "notnull": false,
+     "default": null
+    }
+   ],
+   "constraints": [
+    {
+     "name": "session_questions_session_id_fkey",
+     "type": "f",
+     "def": "FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE CASCADE",
+     "ref": "sessions"
+    },
+    {
+     "name": "session_questions_pkey",
+     "type": "p",
+     "def": "PRIMARY KEY (session_id, no)",
+     "ref": null
+    }
+   ],
+   "indexes": [
+    "CREATE UNIQUE INDEX session_questions_pkey ON public.session_questions USING btree (session_id, no)"
+   ]
+  },
+  {
+   "name": "sessions",
+   "columns": [
+    {
+     "name": "id",
+     "type": "uuid",
+     "notnull": true,
+     "default": "gen_random_uuid()"
+    },
+    {
+     "name": "code",
+     "type": "text",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "batch_id",
+     "type": "uuid",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "batch_name",
+     "type": "text",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "trainer_id",
+     "type": "uuid",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "trainer_name",
+     "type": "text",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "title",
+     "type": "text",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "status",
+     "type": "text",
+     "notnull": true,
+     "default": "'open'::text"
+    },
+    {
+     "name": "stage",
+     "type": "text",
+     "notnull": true,
+     "default": "'lobby'::text"
+    },
+    {
+     "name": "current_no",
+     "type": "integer",
+     "notnull": false,
+     "default": null
+    },
+    {
+     "name": "closes_at",
+     "type": "timestamp with time zone",
+     "notnull": false,
+     "default": null
+    },
+    {
+     "name": "version",
+     "type": "integer",
+     "notnull": true,
+     "default": "1"
+    },
+    {
+     "name": "trainer_seen_at",
+     "type": "timestamp with time zone",
+     "notnull": true,
+     "default": "now()"
+    },
+    {
+     "name": "created_at",
+     "type": "timestamp with time zone",
+     "notnull": true,
+     "default": "now()"
+    },
+    {
+     "name": "ended_at",
+     "type": "timestamp with time zone",
+     "notnull": false,
+     "default": null
+    }
+   ],
+   "constraints": [
+    {
+     "name": "sessions_stage_check",
+     "type": "c",
+     "def": "CHECK ((stage = ANY (ARRAY['lobby'::text, 'voting'::text, 'closed'::text, 'revealed'::text])))",
+     "ref": null
+    },
+    {
+     "name": "sessions_status_check",
+     "type": "c",
+     "def": "CHECK ((status = ANY (ARRAY['open'::text, 'ended'::text])))",
+     "ref": null
+    },
+    {
+     "name": "sessions_pkey",
+     "type": "p",
+     "def": "PRIMARY KEY (id)",
+     "ref": null
+    }
+   ],
+   "indexes": [
+    "CREATE INDEX sessions_code ON public.sessions USING btree (code, ended_at DESC)",
+    "CREATE UNIQUE INDEX sessions_open_code ON public.sessions USING btree (code) WHERE (status = 'open'::text)",
+    "CREATE UNIQUE INDEX sessions_pkey ON public.sessions USING btree (id)",
+    "CREATE INDEX sessions_trainer ON public.sessions USING btree (trainer_id, created_at DESC)"
+   ]
+  },
+  {
+   "name": "votes",
+   "columns": [
+    {
+     "name": "session_id",
+     "type": "uuid",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "no",
+     "type": "integer",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "round",
+     "type": "integer",
+     "notnull": true,
+     "default": "1"
+    },
+    {
+     "name": "user_id",
+     "type": "uuid",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "option_key",
+     "type": "text",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "answered_at",
+     "type": "timestamp with time zone",
+     "notnull": true,
+     "default": "now()"
+    }
+   ],
+   "constraints": [
+    {
+     "name": "votes_session_id_no_fkey",
+     "type": "f",
+     "def": "FOREIGN KEY (session_id, no) REFERENCES session_questions(session_id, no) ON DELETE CASCADE",
+     "ref": "session_questions"
+    },
+    {
+     "name": "votes_session_id_user_id_fkey",
+     "type": "f",
+     "def": "FOREIGN KEY (session_id, user_id) REFERENCES participants(session_id, user_id) ON DELETE CASCADE",
+     "ref": "participants"
+    },
+    {
+     "name": "votes_pkey",
+     "type": "p",
+     "def": "PRIMARY KEY (session_id, no, round, user_id)",
+     "ref": null
+    }
+   ],
+   "indexes": [
+    "CREATE UNIQUE INDEX votes_pkey ON public.votes USING btree (session_id, no, round, user_id)"
+   ]
+  }
+ ],
+ "migrations": [
+  "1700000000000_baseline",
+  "1700000000001_sessions"
+ ]
+}

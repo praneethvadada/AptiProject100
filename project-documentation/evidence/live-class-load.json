@@ -1,0 +1,54 @@
+{
+ "phones": 150,
+ "channelsOpened": 150,
+ "joins": {
+  "replies": {
+   "200": 150
+  },
+  "count": 150,
+  "medianMs": 255,
+  "p95Ms": 311,
+  "maxMs": 312
+ },
+ "phone151": {
+  "status": 409,
+  "reply": "session_full"
+ },
+ "questionNotice": {
+  "showStatus": 200,
+  "phonesNotified": 150,
+  "count": 150,
+  "medianMs": 38,
+  "p95Ms": 45,
+  "maxMs": 45
+ },
+ "reads": {
+  "replies": {
+   "200": 150
+  },
+  "count": 150,
+  "medianMs": 271,
+  "p95Ms": 296,
+  "maxMs": 298
+ },
+ "answerLeakedBeforeReveal": false,
+ "votes": {
+  "replies": {
+   "200": 150
+  },
+  "count": 150,
+  "medianMs": 205,
+  "p95Ms": 225,
+  "maxMs": 226
+ },
+ "trainerSees": 150,
+ "resultReads": {
+  "replies": {
+   "200": 150
+  },
+  "count": 150,
+  "medianMs": 144,
+  "p95Ms": 166,
+  "maxMs": 169
+ }
+}
