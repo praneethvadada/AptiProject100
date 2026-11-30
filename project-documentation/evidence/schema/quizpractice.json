@@ -1,0 +1,578 @@
+{
+ "tables": [
+  {
+   "name": "drill_runs",
+   "columns": [
+    {
+     "name": "id",
+     "type": "uuid",
+     "notnull": true,
+     "default": "gen_random_uuid()"
+    },
+    {
+     "name": "user_id",
+     "type": "uuid",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "kind",
+     "type": "text",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "skill",
+     "type": "text",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "items",
+     "type": "jsonb",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "started_at",
+     "type": "timestamp with time zone",
+     "notnull": true,
+     "default": "now()"
+    },
+    {
+     "name": "finished_at",
+     "type": "timestamp with time zone",
+     "notnull": false,
+     "default": null
+    },
+    {
+     "name": "correct",
+     "type": "integer",
+     "notnull": true,
+     "default": "0"
+    },
+    {
+     "name": "answered",
+     "type": "integer",
+     "notnull": true,
+     "default": "0"
+    },
+    {
+     "name": "seconds",
+     "type": "integer",
+     "notnull": true,
+     "default": "0"
+    },
+    {
+     "name": "result",
+     "type": "jsonb",
+     "notnull": false,
+     "default": null
+    }
+   ],
+   "constraints": [
+    {
+     "name": "drill_runs_kind_check",
+     "type": "c",
+     "def": "CHECK ((kind = ANY (ARRAY['sprint'::text, 'calculation'::text, 'shortcut'::text, 'recognition'::text])))",
+     "ref": null
+    },
+    {
+     "name": "drill_runs_pkey",
+     "type": "p",
+     "def": "PRIMARY KEY (id)",
+     "ref": null
+    }
+   ],
+   "indexes": [
+    "CREATE UNIQUE INDEX drill_runs_pkey ON public.drill_runs USING btree (id)",
+    "CREATE INDEX drill_runs_user ON public.drill_runs USING btree (user_id, kind, skill, finished_at DESC)"
+   ]
+  },
+  {
+   "name": "mistake_book",
+   "columns": [
+    {
+     "name": "user_id",
+     "type": "uuid",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "question_id",
+     "type": "uuid",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "topic_slug",
+     "type": "text",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "mistake_code",
+     "type": "text",
+     "notnull": false,
+     "default": null
+    },
+    {
+     "name": "times_wrong",
+     "type": "integer",
+     "notnull": true,
+     "default": "1"
+    },
+    {
+     "name": "step",
+     "type": "integer",
+     "notnull": true,
+     "default": "0"
+    },
+    {
+     "name": "due_on",
+     "type": "date",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "last_wrong_at",
+     "type": "timestamp with time zone",
+     "notnull": true,
+     "default": "now()"
+    },
+    {
+     "name": "cleared_at",
+     "type": "timestamp with time zone",
+     "notnull": false,
+     "default": null
+    }
+   ],
+   "constraints": [
+    {
+     "name": "mistake_book_question_id_fkey",
+     "type": "f",
+     "def": "FOREIGN KEY (question_id) REFERENCES questions(id) ON DELETE CASCADE",
+     "ref": "questions"
+    },
+    {
+     "name": "mistake_book_pkey",
+     "type": "p",
+     "def": "PRIMARY KEY (user_id, question_id)",
+     "ref": null
+    }
+   ],
+   "indexes": [
+    "CREATE INDEX mistake_book_due ON public.mistake_book USING btree (user_id, due_on) WHERE (cleared_at IS NULL)",
+    "CREATE UNIQUE INDEX mistake_book_pkey ON public.mistake_book USING btree (user_id, question_id)"
+   ]
+  },
+  {
+   "name": "mistake_codes",
+   "columns": [
+    {
+     "name": "code",
+     "type": "text",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "title",
+     "type": "text",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "description",
+     "type": "text",
+     "notnull": false,
+     "default": null
+    },
+    {
+     "name": "example",
+     "type": "text",
+     "notnull": false,
+     "default": null
+    },
+    {
+     "name": "remedial",
+     "type": "text",
+     "notnull": false,
+     "default": null
+    }
+   ],
+   "constraints": [
+    {
+     "name": "mistake_codes_pkey",
+     "type": "p",
+     "def": "PRIMARY KEY (code)",
+     "ref": null
+    }
+   ],
+   "indexes": [
+    "CREATE UNIQUE INDEX mistake_codes_pkey ON public.mistake_codes USING btree (code)"
+   ]
+  },
+  {
+   "name": "practice_sessions",
+   "columns": [
+    {
+     "name": "id",
+     "type": "uuid",
+     "notnull": true,
+     "default": "gen_random_uuid()"
+    },
+    {
+     "name": "user_id",
+     "type": "uuid",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "topic_slug",
+     "type": "text",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "pace",
+     "type": "text",
+     "notnull": true,
+     "default": "'steady'::text"
+    },
+    {
+     "name": "target_seconds",
+     "type": "integer",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "limit_seconds",
+     "type": "integer",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "question_ids",
+     "type": "uuid[]",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "started_at",
+     "type": "timestamp with time zone",
+     "notnull": true,
+     "default": "now()"
+    },
+    {
+     "name": "completed_at",
+     "type": "timestamp with time zone",
+     "notnull": false,
+     "default": null
+    },
+    {
+     "name": "result",
+     "type": "jsonb",
+     "notnull": false,
+     "default": null
+    },
+    {
+     "name": "kind",
+     "type": "text",
+     "notnull": true,
+     "default": "'topic'::text"
+    },
+    {
+     "name": "plan",
+     "type": "jsonb",
+     "notnull": true,
+     "default": "'{}'::jsonb"
+    }
+   ],
+   "constraints": [
+    {
+     "name": "practice_sessions_kind_check",
+     "type": "c",
+     "def": "CHECK ((kind = ANY (ARRAY['topic'::text, 'review'::text, 'mistakes'::text, 'contrast'::text, 'warmup'::text])))",
+     "ref": null
+    },
+    {
+     "name": "practice_sessions_pkey",
+     "type": "p",
+     "def": "PRIMARY KEY (id)",
+     "ref": null
+    }
+   ],
+   "indexes": [
+    "CREATE UNIQUE INDEX practice_sessions_pkey ON public.practice_sessions USING btree (id)",
+    "CREATE INDEX practice_sessions_user_idx ON public.practice_sessions USING btree (user_id, started_at DESC)"
+   ]
+  },
+  {
+   "name": "questions",
+   "columns": [
+    {
+     "name": "id",
+     "type": "uuid",
+     "notnull": true,
+     "default": "gen_random_uuid()"
+    },
+    {
+     "name": "topic_slug",
+     "type": "text",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "stem",
+     "type": "text",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "options",
+     "type": "jsonb",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "correct_key",
+     "type": "text",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "shortcut",
+     "type": "text",
+     "notnull": false,
+     "default": null
+    },
+    {
+     "name": "level",
+     "type": "integer",
+     "notnull": true,
+     "default": "1"
+    },
+    {
+     "name": "active",
+     "type": "boolean",
+     "notnull": true,
+     "default": "true"
+    },
+    {
+     "name": "created_at",
+     "type": "timestamp with time zone",
+     "notnull": true,
+     "default": "now()"
+    },
+    {
+     "name": "hint",
+     "type": "text",
+     "notnull": false,
+     "default": null
+    },
+    {
+     "name": "solution",
+     "type": "text",
+     "notnull": false,
+     "default": null
+    },
+    {
+     "name": "source",
+     "type": "text",
+     "notnull": true,
+     "default": "'sample'::text"
+    },
+    {
+     "name": "external_id",
+     "type": "text",
+     "notnull": false,
+     "default": null
+    },
+    {
+     "name": "external_version",
+     "type": "integer",
+     "notnull": false,
+     "default": null
+    }
+   ],
+   "constraints": [
+    {
+     "name": "questions_pkey",
+     "type": "p",
+     "def": "PRIMARY KEY (id)",
+     "ref": null
+    }
+   ],
+   "indexes": [
+    "CREATE UNIQUE INDEX questions_external ON public.questions USING btree (external_id, external_version) WHERE (external_id IS NOT NULL)",
+    "CREATE UNIQUE INDEX questions_pkey ON public.questions USING btree (id)",
+    "CREATE INDEX questions_topic_idx ON public.questions USING btree (topic_slug) WHERE active"
+   ]
+  },
+  {
+   "name": "remedials",
+   "columns": [
+    {
+     "name": "id",
+     "type": "uuid",
+     "notnull": true,
+     "default": "gen_random_uuid()"
+    },
+    {
+     "name": "user_id",
+     "type": "uuid",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "code",
+     "type": "text",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "topic_slug",
+     "type": "text",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "status",
+     "type": "text",
+     "notnull": true,
+     "default": "'open'::text"
+    },
+    {
+     "name": "streak",
+     "type": "integer",
+     "notnull": true,
+     "default": "0"
+    },
+    {
+     "name": "opened_at",
+     "type": "timestamp with time zone",
+     "notnull": true,
+     "default": "now()"
+    },
+    {
+     "name": "cleared_at",
+     "type": "timestamp with time zone",
+     "notnull": false,
+     "default": null
+    }
+   ],
+   "constraints": [
+    {
+     "name": "remedials_status_check",
+     "type": "c",
+     "def": "CHECK ((status = ANY (ARRAY['open'::text, 'cleared'::text])))",
+     "ref": null
+    },
+    {
+     "name": "remedials_pkey",
+     "type": "p",
+     "def": "PRIMARY KEY (id)",
+     "ref": null
+    }
+   ],
+   "indexes": [
+    "CREATE UNIQUE INDEX remedials_one_open ON public.remedials USING btree (user_id, code) WHERE (status = 'open'::text)",
+    "CREATE UNIQUE INDEX remedials_pkey ON public.remedials USING btree (id)"
+   ]
+  },
+  {
+   "name": "session_answers",
+   "columns": [
+    {
+     "name": "session_id",
+     "type": "uuid",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "question_id",
+     "type": "uuid",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "question_no",
+     "type": "integer",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "option_key",
+     "type": "text",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "correct",
+     "type": "boolean",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "sure",
+     "type": "boolean",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "seconds",
+     "type": "integer",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "mistake_code",
+     "type": "text",
+     "notnull": false,
+     "default": null
+    },
+    {
+     "name": "created_at",
+     "type": "timestamp with time zone",
+     "notnull": true,
+     "default": "now()"
+    }
+   ],
+   "constraints": [
+    {
+     "name": "session_answers_question_id_fkey",
+     "type": "f",
+     "def": "FOREIGN KEY (question_id) REFERENCES questions(id)",
+     "ref": "questions"
+    },
+    {
+     "name": "session_answers_session_id_fkey",
+     "type": "f",
+     "def": "FOREIGN KEY (session_id) REFERENCES practice_sessions(id) ON DELETE CASCADE",
+     "ref": "practice_sessions"
+    },
+    {
+     "name": "session_answers_pkey",
+     "type": "p",
+     "def": "PRIMARY KEY (session_id, question_id)",
+     "ref": null
+    }
+   ],
+   "indexes": [
+    "CREATE INDEX session_answers_mistake ON public.session_answers USING btree (mistake_code, created_at) WHERE (mistake_code IS NOT NULL)",
+    "CREATE UNIQUE INDEX session_answers_pkey ON public.session_answers USING btree (session_id, question_id)"
+   ]
+  }
+ ],
+ "migrations": [
+  "1700000000000_baseline",
+  "1700000000001_practice_schema",
+  "1700000000002_sample_levels",
+  "1700000000003_hints_solutions",
+  "1700000000004_foundation_samples",
+  "1700000000005_authored_questions",
+  "1700000000006_mistake_book",
+  "1700000000007_warmup",
+  "1700000000008_drills"
+ ]
+}

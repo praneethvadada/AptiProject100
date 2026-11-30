@@ -1,5 +1,5 @@
 // Running one class: the code for the projector, the question on phones, the count of answers, and the result when the
-// trainer chooses to show it. The large projector view and clicker control are R-23.
+// trainer chooses to show it. The large projector view with clicker control is in Projector.tsx (R-23).
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import type { ApiError } from '../../../lib/api';
@@ -60,6 +60,7 @@ export function LivePage() {
   return (
     <div className="stack">
       <PageHead title={s.title} crumbs={<><Link to="/app/live">Live session</Link> / {s.batchName}</>}>
+        {s.status === 'open' && <Link className="btn" style={{ textDecoration: 'none' }} to={`/app/live/${s.id}/projector`}>Projector view</Link>}
         {s.status === 'open' && <button className="btn outline" onClick={() => setEnding(true)}>End session</button>}
       </PageHead>
       {lost && <Notice tone="warn" title="Connection lost">This screen shows the last news it had. It keeps trying.</Notice>}

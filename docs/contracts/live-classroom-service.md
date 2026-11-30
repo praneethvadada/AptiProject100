@@ -31,14 +31,26 @@ Server-sent events: `data: {"v": n}` whenever something phones must see changes.
 ## Screens
 Student: **Join a live class** on Home → `/live` → `/live/[id]`. Console: trainer **Live session** (`web/src/modules/trainer/live/`): open a session, code and QR, show / close / reveal / end, answers received.
 
+**Projector view (R-23; LC-02)**: `/app/live/:id/projector`, opened from the session page (`Projector.tsx`, key rules in `projectorKeys.ts`). It covers the console, with large type, the join code and QR, the timer, the answer count, and the result only after the trainer shows it. It uses the calls above and adds none.
+
+| Key or clicker button | What happens |
+|---|---|
+| Page Down, →, Space, Enter | Next step: show the question, close voting, show the result, next question. Never ends the session |
+| Page Up, ← | Ask a closed question again. A shown result cannot be taken back |
+| B or . | Hide or show the screen. The next press forward or back only brings it back |
+| F | Full screen |
+| T | Change the timer for the next question |
+
+Held-down keys are ignored, and a step is ignored for 0.7 s after the one before, so a double press cannot close voting and show the result at once. Space and Enter on a focused button or link do what that control does.
+
 ## Settings
 `STUDENT_APP_URL`: the address phones open (default `http://localhost:13000`, which a phone cannot open; set it to the computer's network address or the public address). `LIVE_CAPACITY` (150).
 
 ## Not built here
-Projector view, large type, keyboard or clicker control, team scores (R-23); peer instruction and the mistake behind the most chosen wrong option (R-24); confidence tap, polls, word cloud, leaderboard, sending lesson parts (R-25); keeping a held vote across a closed page, and the 150-phone load test (R-26); session reports, saving answers to the student's record, follow-up practice (R-27). Votes are therefore not yet part of progress or mistakes.
+Team votes entered by the trainer for students without a phone (LC-10) and team scores (rest of R-23); peer instruction and the mistake behind the most chosen wrong option (R-24); confidence tap, polls, word cloud, leaderboard, sending lesson parts (R-25); keeping a held vote across a closed page, and the 150-phone load test (R-26); session reports, saving answers to the student's record, follow-up practice (R-27). Votes are therefore not yet part of progress or mistakes.
 
 ## To confirm with CCC
-Joining limited to the batch; practice questions as the class question source (trainer guides do not exist yet); the 90 s, 6 h and 24 h figures; five open sessions.
+Joining limited to the batch; practice questions as the class question source (trainer guides do not exist yet); the 90 s, 6 h and 24 h figures; five open sessions; the projector layout (no wireframe: trainer screens are phase 2), its keys and the 0.7 s pause.
 
 ## Tests
-`npm run test:unit` (rules) and `npm run test:e2e` (through the gateway and the app: who may, joining and its refusals, the channel, voting, hidden results, timers, late joining, a full room, ending; stack must be running; cleans up).
+`npm run test:unit` (rules) and `npm run test:e2e` (through the gateway and the app: who may, joining and its refusals, the channel, voting, hidden results, timers, late joining, a full room, ending; stack must be running; cleans up). The projector key rules: `cd web && npm test` (Node 22.18 or newer; not part of `test-all.sh`). The projector screen was checked in headless Chrome, not on a real projector or clicker.

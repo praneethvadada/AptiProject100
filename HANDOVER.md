@@ -200,7 +200,7 @@ These came from the owner and the specification.
 |---|---|---|---|
 | 1 | Close safety gaps: remove the old public, join and learner screens in `web/src/pages` and their routes in `web/src/App.tsx` (keep `StaffLogin` and `AppEntry` in `Account.tsx`, and `Profile.tsx`, which the console uses), and stop `/api` learning calls for learners who are waiting or paused | Consent can be bypassed | A waiting learner is refused everywhere; tests cover it |
 | 2 | Progress checks and topic tests update the roadmap (BT-05, BT-07; no task number yet). Look at `analyticsprogress-service/src/lib/placement.js` and `assessment-service/src/exam.js` | "Must" requirements that join tests to learning | Passing a check or topic test moves levels and the plan |
-| 3 | **R-23** trainer projector view with keyboard or clicker control (`web/src/modules/trainer/live/`) | The live basics exist; this makes them usable in class | Works on a projector |
+| 3 | **R-23** trainer projector view with keyboard or clicker control (`web/src/modules/trainer/live/`). View built 28 November; team votes (LC-10) and a real projector check remain | The live basics exist; this makes them usable in class | Works on a projector |
 | 4 | **R-24** peer instruction (`votes.round` already exists), then **R-27** session reports and follow-up practice | Acceptance check 8 | Two votes, the shift chart, a report that assigns practice |
 | 5 | **R-30** question statistics, then **A-24** its screens | Acceptance check 6 | Difficulty updates after 30 attempts; wrong keys flagged |
 | 6 | **R-28**, **R-29**, **A-23** trainer and coordinator dashboards | The coordinator has nothing; acceptance check 11 | Learning gain exported to Excel |

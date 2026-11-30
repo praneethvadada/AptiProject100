@@ -39,7 +39,7 @@ Codes like R-23 or A-22 are task numbers in `Tasks.md`. "Built" means it works w
 | My batches | Batch list; students' roll number, name, joined status, last sign-in | Progress, behind-plan alerts, common mistakes (R-28); screen to change a student's pace (the API exists) |
 | Open topics early | With a reason; can be withdrawn | |
 | Trainer guides | Not built | A-22 |
-| Live session | Open, code and QR, show, timer, answer count, show result, end | Projector view and clicker (R-23); R-24 to R-27 |
+| Live session | Open, code and QR, show, timer, answer count, show result, end; projector view with keyboard or clicker | Try on a real projector and clicker; team votes (rest of R-23); R-24 to R-27 |
 | Tests | Five kinds, preview, publish, schedule, attempts, archive | Editing section topics; editing a schedule (withdraw and add again) |
 | Batch results | Ranks, topic heat map, question analysis, Excel | Programme-level reports (R-28) |
 

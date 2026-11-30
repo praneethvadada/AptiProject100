@@ -1,0 +1,373 @@
+[
+ {
+  "id": "P1",
+  "name": "Anonymous caller asks for a code for any number (OTP_DEV_MODE default)",
+  "detail": {
+   "status": 200,
+   "responseContainsCode": true,
+   "composeDefault": "OTP_DEV_MODE=${OTP_DEV_MODE:-true}"
+  }
+ },
+ {
+  "id": "P2",
+  "name": "60 guesses sent at once (correct one at position 41); the documented limit is 3",
+  "detail": {
+   "replies": {
+    "OTP_LOCKED": 58,
+    "OTP_WRONG": 2
+   },
+   "correctCodeAcceptedAfter40WrongSentFirst": false,
+   "attemptsRecorded": 4
+  }
+ },
+ {
+  "id": "P2-control",
+  "name": "Same limit, guesses one at a time (4 wrong then the right one)",
+  "detail": {
+   "replies": [
+    "OTP_WRONG",
+    "OTP_WRONG",
+    "OTP_LOCKED",
+    "OTP_LOCKED",
+    "OTP_LOCKED"
+   ]
+  }
+ },
+ {
+  "id": "P3",
+  "name": "Waiting-for-guardian learner: student API against console API",
+  "detail": {
+   "onboarding": "guardian",
+   "consentState": "pending",
+   "studentApi": "403 guardian_consent_required",
+   "consoleApiStartPractice": 201,
+   "consoleApiAnswer": 200,
+   "consoleApiBaselineStart": 200,
+   "consoleApiLessonProgress": 200,
+   "rowsStoredForThisChild": {
+    "practiceAnswers": 1,
+    "baselineAttempts": 1
+   }
+  }
+ },
+ {
+  "id": "P4",
+  "name": "Upper-case paths: do role rules and the /internal block still hold?",
+  "detail": {
+   "roleRoutes": [
+    {
+     "who": "student",
+     "path": "/api/auth/admin/users",
+     "status": 403
+    },
+    {
+     "who": "student",
+     "path": "/api/auth/ADMIN/users",
+     "status": 403
+    },
+    {
+     "who": "student",
+     "path": "/api/content/admin/settings",
+     "status": 403
+    },
+    {
+     "who": "student",
+     "path": "/api/content/ADMIN/settings",
+     "status": 403
+    },
+    {
+     "who": "student",
+     "path": "/api/assessment/tests",
+     "status": 403
+    },
+    {
+     "who": "student",
+     "path": "/api/assessment/TESTS",
+     "status": 403
+    },
+    {
+     "who": "student",
+     "path": "/api/live-classroom/SESSIONS",
+     "status": 403
+    },
+    {
+     "who": "student",
+     "path": "/api/analyticsprogress/OPENINGS",
+     "status": 403
+    },
+    {
+     "who": "student",
+     "path": "/api/author-editing/ITEMS",
+     "status": 403
+    },
+    {
+     "who": "trainer",
+     "path": "/api/auth/admin/users",
+     "status": 403
+    },
+    {
+     "who": "trainer",
+     "path": "/api/auth/ADMIN/users",
+     "status": 403
+    },
+    {
+     "who": "trainer",
+     "path": "/api/content/admin/settings",
+     "status": 403
+    },
+    {
+     "who": "trainer",
+     "path": "/api/content/ADMIN/settings",
+     "status": 403
+    },
+    {
+     "who": "trainer",
+     "path": "/api/assessment/tests",
+     "status": 200
+    },
+    {
+     "who": "trainer",
+     "path": "/api/assessment/TESTS",
+     "status": 200
+    },
+    {
+     "who": "trainer",
+     "path": "/api/live-classroom/SESSIONS",
+     "status": 200
+    },
+    {
+     "who": "trainer",
+     "path": "/api/analyticsprogress/OPENINGS",
+     "status": 403
+    },
+    {
+     "who": "trainer",
+     "path": "/api/author-editing/ITEMS",
+     "status": 403
+    }
+   ],
+   "internalRoutes": [
+    {
+     "path": "/api/auth/internal/scope/:id",
+     "status": 404,
+     "reply": "Route not found"
+    },
+    {
+     "path": "/api/auth/INTERNAL/scope/:id",
+     "status": 403,
+     "reply": "FORBIDDEN"
+    },
+    {
+     "path": "/api/auth/Internal/v1/people/:id",
+     "status": 403,
+     "reply": "forbidden"
+    },
+    {
+     "path": "/api/quizpractice/INTERNAL/practice/bank",
+     "status": 403,
+     "reply": "FORBIDDEN"
+    },
+    {
+     "path": "/api/analyticsprogress/Internal/v1/state/:id",
+     "status": 403,
+     "reply": "forbidden"
+    },
+    {
+     "path": "/api/content/INTERNAL/v1/topics",
+     "status": 403,
+     "reply": "FORBIDDEN"
+    }
+   ]
+  }
+ },
+ {
+  "id": "P4b",
+  "name": "Student adds x-user-role: admin",
+  "detail": {
+   "status": 403
+  }
+ },
+ {
+  "id": "P5",
+  "name": "Concurrent refresh with one refresh token",
+  "detail": {
+   "bothReplies": [
+    401,
+    200
+   ],
+   "newTokenStillWorks": 401,
+   "parallelPageLoadsWithExpiredAccess": [
+    {
+     "status": 307,
+     "to": "/signin?reason=expired&next=%2Fhome"
+    },
+    {
+     "status": 307,
+     "to": "/join/about"
+    },
+    {
+     "status": 307,
+     "to": "/signin?reason=expired&next=%2Froadmap"
+    },
+    {
+     "status": 307,
+     "to": "/signin?reason=expired&next=%2Freview"
+    }
+   ]
+  }
+ },
+ {
+  "id": "P6",
+  "name": "Trainer disabled by admin, old access token (valid up to 15 minutes)",
+  "detail": {
+   "/api/live-classroom/question-bank": 200,
+   "/api/assessment/tests": 200,
+   "/api/auth/trainer/batches": 200,
+   "/api/auth/me": 403
+  }
+ },
+ {
+  "id": "P7",
+  "name": "Cross-user access by a signed-in student",
+  "detail": {
+   "otherPracticeSession": 404,
+   "otherPracticeResults": 404,
+   "testNotGivenToThem": 404,
+   "batchResults": 403,
+   "setOwnPace": 403
+  }
+ },
+ {
+  "id": "P8",
+  "name": "Unusual input",
+  "detail": [
+   {
+    "label": "audit from=abc",
+    "status": 500,
+    "message": "Something went wrong"
+   },
+   {
+    "label": "audit actor=abc",
+    "status": 400,
+    "message": "Invalid id format"
+   },
+   {
+    "label": "audit page=1e20",
+    "status": 400,
+    "message": "Invalid id format"
+   },
+   {
+    "label": "users page=1e20",
+    "status": 400,
+    "message": "Invalid id format"
+   },
+   {
+    "label": "items page=1e20",
+    "status": 400,
+    "message": "Invalid id format"
+   },
+   {
+    "label": "NUL byte in search",
+    "status": 500,
+    "message": "Something went wrong"
+   },
+   {
+    "label": "bad test id",
+    "status": 404,
+    "message": "That test was not found."
+   },
+   {
+    "label": "bad session id",
+    "status": 400,
+    "message": "Invalid id format"
+   },
+   {
+    "label": "long join code",
+    "status": 400,
+    "message": "String must contain at most 20 character(s)"
+   },
+   {
+    "label": "broken JSON",
+    "status": 400,
+    "message": "Required"
+   },
+   {
+    "label": "wrong types",
+    "status": 400,
+    "message": "Expected string, received number"
+   },
+   {
+    "label": "NUL byte in name",
+    "status": 500,
+    "message": "Something went wrong"
+   }
+  ]
+ },
+ {
+  "id": "P8b",
+  "name": "Malformed JSON to the student API",
+  "detail": {
+   "status": 400,
+   "body": "{\"error\":\"validation_failed\",\"message\":\"That request could not be read.\"}"
+  }
+ },
+ {
+  "id": "P9",
+  "name": "Browser protections",
+  "detail": {
+   "corsAllowOriginForForeignSite": "https://example.invalid",
+   "corsAllowCredentials": null,
+   "studentApp": {
+    "content-security-policy": null,
+    "x-frame-options": "DENY",
+    "x-content-type-options": "nosniff",
+    "strict-transport-security": null,
+    "server": null
+   },
+   "staffConsole": {
+    "content-security-policy": null,
+    "x-frame-options": null,
+    "x-content-type-options": null,
+    "strict-transport-security": null,
+    "server": "nginx/1.27.5"
+   }
+  }
+ },
+ {
+  "id": "P10",
+  "name": "Containers: user the processes run as",
+  "detail": {
+   "api-gateway": "node",
+   "auth-service": "node",
+   "web": "nebriqo",
+   "web-admin": "root"
+  }
+ },
+ {
+  "id": "P11",
+  "name": "Ordinary student plus the internal key, upper-case /INTERNAL/",
+  "detail": {
+   "lowerCasePath": 404,
+   "upperCasePathWithoutKey": 403,
+   "upperCasePathWithKey": 200,
+   "tokensForAnotherStudentIssued": true,
+   "signedInAs": "Dummy Student",
+   "answerKeyBank": 400
+  }
+ },
+ {
+  "id": "P12",
+  "name": "Old password sign-up, called with no sign-in",
+  "detail": {
+   "publicCollegeList": 200,
+   "publicBranchList": 200,
+   "signupStatus": 201,
+   "signupReply": "APPROVED",
+   "askedForCodeOrJoinCodeOrBirthDate": false,
+   "accountStatus": "not_required",
+   "canPractise": 201,
+   "realStudentThenJoins": "403 We could not match you to this programme’s list. Campus Vijayawada admits learners on its list. Check that your registration number matches what you gave the programme.",
+   "unknownRollRefused": 422
+  }
+ }
+]

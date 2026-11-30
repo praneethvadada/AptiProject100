@@ -1,0 +1,744 @@
+{
+ "tables": [
+  {
+   "name": "attempt_answers",
+   "columns": [
+    {
+     "name": "attempt_id",
+     "type": "uuid",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "question_id",
+     "type": "uuid",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "stage",
+     "type": "integer",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "option_key",
+     "type": "text",
+     "notnull": false,
+     "default": null
+    },
+    {
+     "name": "flagged",
+     "type": "boolean",
+     "notnull": true,
+     "default": "false"
+    },
+    {
+     "name": "seconds",
+     "type": "integer",
+     "notnull": true,
+     "default": "0"
+    },
+    {
+     "name": "client_at",
+     "type": "bigint",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "updated_at",
+     "type": "timestamp with time zone",
+     "notnull": true,
+     "default": "now()"
+    }
+   ],
+   "constraints": [
+    {
+     "name": "attempt_answers_attempt_id_fkey",
+     "type": "f",
+     "def": "FOREIGN KEY (attempt_id) REFERENCES attempts(id) ON DELETE CASCADE",
+     "ref": "attempts"
+    },
+    {
+     "name": "attempt_answers_question_id_fkey",
+     "type": "f",
+     "def": "FOREIGN KEY (question_id) REFERENCES questions(id)",
+     "ref": "questions"
+    },
+    {
+     "name": "attempt_answers_pkey",
+     "type": "p",
+     "def": "PRIMARY KEY (attempt_id, question_id)",
+     "ref": null
+    }
+   ],
+   "indexes": [
+    "CREATE UNIQUE INDEX attempt_answers_pkey ON public.attempt_answers USING btree (attempt_id, question_id)"
+   ]
+  },
+  {
+   "name": "attempt_events",
+   "columns": [
+    {
+     "name": "attempt_id",
+     "type": "uuid",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "event_id",
+     "type": "uuid",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "kind",
+     "type": "text",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "at",
+     "type": "timestamp with time zone",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "seconds",
+     "type": "integer",
+     "notnull": true,
+     "default": "0"
+    }
+   ],
+   "constraints": [
+    {
+     "name": "attempt_events_kind_check",
+     "type": "c",
+     "def": "CHECK ((kind = ANY (ARRAY['left'::text, 'fullscreen_exit'::text])))",
+     "ref": null
+    },
+    {
+     "name": "attempt_events_attempt_id_fkey",
+     "type": "f",
+     "def": "FOREIGN KEY (attempt_id) REFERENCES attempts(id) ON DELETE CASCADE",
+     "ref": "attempts"
+    },
+    {
+     "name": "attempt_events_pkey",
+     "type": "p",
+     "def": "PRIMARY KEY (attempt_id, event_id)",
+     "ref": null
+    }
+   ],
+   "indexes": [
+    "CREATE UNIQUE INDEX attempt_events_pkey ON public.attempt_events USING btree (attempt_id, event_id)"
+   ]
+  },
+  {
+   "name": "attempt_parts",
+   "columns": [
+    {
+     "name": "attempt_id",
+     "type": "uuid",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "stage",
+     "type": "integer",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "question_ids",
+     "type": "uuid[]",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "seconds_allowed",
+     "type": "integer",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "started_at",
+     "type": "timestamp with time zone",
+     "notnull": true,
+     "default": "now()"
+    },
+    {
+     "name": "deadline_at",
+     "type": "timestamp with time zone",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "submitted_at",
+     "type": "timestamp with time zone",
+     "notnull": false,
+     "default": null
+    },
+    {
+     "name": "submitted_how",
+     "type": "text",
+     "notnull": false,
+     "default": null
+    }
+   ],
+   "constraints": [
+    {
+     "name": "attempt_parts_submitted_how_check",
+     "type": "c",
+     "def": "CHECK ((submitted_how = ANY (ARRAY['student'::text, 'time'::text])))",
+     "ref": null
+    },
+    {
+     "name": "attempt_parts_attempt_id_fkey",
+     "type": "f",
+     "def": "FOREIGN KEY (attempt_id) REFERENCES attempts(id) ON DELETE CASCADE",
+     "ref": "attempts"
+    },
+    {
+     "name": "attempt_parts_pkey",
+     "type": "p",
+     "def": "PRIMARY KEY (attempt_id, stage)",
+     "ref": null
+    }
+   ],
+   "indexes": [
+    "CREATE INDEX attempt_parts_open ON public.attempt_parts USING btree (deadline_at) WHERE (submitted_how IS NULL)",
+    "CREATE UNIQUE INDEX attempt_parts_pkey ON public.attempt_parts USING btree (attempt_id, stage)"
+   ]
+  },
+  {
+   "name": "attempts",
+   "columns": [
+    {
+     "name": "id",
+     "type": "uuid",
+     "notnull": true,
+     "default": "gen_random_uuid()"
+    },
+    {
+     "name": "user_id",
+     "type": "uuid",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "kind",
+     "type": "text",
+     "notnull": true,
+     "default": "'baseline'::text"
+    },
+    {
+     "name": "status",
+     "type": "text",
+     "notnull": true,
+     "default": "'in_progress'::text"
+    },
+    {
+     "name": "device_id",
+     "type": "text",
+     "notnull": false,
+     "default": null
+    },
+    {
+     "name": "device_seen_at",
+     "type": "timestamp with time zone",
+     "notnull": false,
+     "default": null
+    },
+    {
+     "name": "created_at",
+     "type": "timestamp with time zone",
+     "notnull": true,
+     "default": "now()"
+    },
+    {
+     "name": "finished_at",
+     "type": "timestamp with time zone",
+     "notnull": false,
+     "default": null
+    },
+    {
+     "name": "result",
+     "type": "jsonb",
+     "notnull": false,
+     "default": null
+    },
+    {
+     "name": "test_id",
+     "type": "uuid",
+     "notnull": false,
+     "default": null
+    },
+    {
+     "name": "closes_at",
+     "type": "timestamp with time zone",
+     "notnull": false,
+     "default": null
+    },
+    {
+     "name": "attempt_no",
+     "type": "integer",
+     "notnull": true,
+     "default": "1"
+    }
+   ],
+   "constraints": [
+    {
+     "name": "attempts_status_check",
+     "type": "c",
+     "def": "CHECK ((status = ANY (ARRAY['in_progress'::text, 'finished'::text])))",
+     "ref": null
+    },
+    {
+     "name": "attempts_test_id_fkey",
+     "type": "f",
+     "def": "FOREIGN KEY (test_id) REFERENCES tests(id) ON DELETE CASCADE",
+     "ref": "tests"
+    },
+    {
+     "name": "attempts_pkey",
+     "type": "p",
+     "def": "PRIMARY KEY (id)",
+     "ref": null
+    },
+    {
+     "name": "attempts_user_kind_no",
+     "type": "u",
+     "def": "UNIQUE (user_id, kind, attempt_no)",
+     "ref": null
+    }
+   ],
+   "indexes": [
+    "CREATE UNIQUE INDEX attempts_pkey ON public.attempts USING btree (id)",
+    "CREATE INDEX attempts_test ON public.attempts USING btree (test_id) WHERE (test_id IS NOT NULL)",
+    "CREATE UNIQUE INDEX attempts_user_kind_no ON public.attempts USING btree (user_id, kind, attempt_no)"
+   ]
+  },
+  {
+   "name": "questions",
+   "columns": [
+    {
+     "name": "id",
+     "type": "uuid",
+     "notnull": true,
+     "default": "gen_random_uuid()"
+    },
+    {
+     "name": "ref",
+     "type": "text",
+     "notnull": false,
+     "default": null
+    },
+    {
+     "name": "external_id",
+     "type": "text",
+     "notnull": false,
+     "default": null
+    },
+    {
+     "name": "external_version",
+     "type": "integer",
+     "notnull": false,
+     "default": null
+    },
+    {
+     "name": "section",
+     "type": "text",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "topic_code",
+     "type": "text",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "topic_slug",
+     "type": "text",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "level",
+     "type": "integer",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "stem",
+     "type": "text",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "options",
+     "type": "jsonb",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "correct_key",
+     "type": "text",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "solution",
+     "type": "text",
+     "notnull": false,
+     "default": null
+    },
+    {
+     "name": "context",
+     "type": "jsonb",
+     "notnull": false,
+     "default": null
+    },
+    {
+     "name": "set_id",
+     "type": "text",
+     "notnull": false,
+     "default": null
+    },
+    {
+     "name": "set_pos",
+     "type": "integer",
+     "notnull": false,
+     "default": null
+    },
+    {
+     "name": "source",
+     "type": "text",
+     "notnull": true,
+     "default": "'sample'::text"
+    },
+    {
+     "name": "active",
+     "type": "boolean",
+     "notnull": true,
+     "default": "true"
+    },
+    {
+     "name": "created_at",
+     "type": "timestamp with time zone",
+     "notnull": true,
+     "default": "now()"
+    }
+   ],
+   "constraints": [
+    {
+     "name": "questions_level_check",
+     "type": "c",
+     "def": "CHECK (((level >= 1) AND (level <= 3)))",
+     "ref": null
+    },
+    {
+     "name": "questions_pkey",
+     "type": "p",
+     "def": "PRIMARY KEY (id)",
+     "ref": null
+    },
+    {
+     "name": "questions_ref_key",
+     "type": "u",
+     "def": "UNIQUE (ref)",
+     "ref": null
+    }
+   ],
+   "indexes": [
+    "CREATE UNIQUE INDEX questions_external ON public.questions USING btree (external_id, external_version) WHERE (external_id IS NOT NULL)",
+    "CREATE UNIQUE INDEX questions_pkey ON public.questions USING btree (id)",
+    "CREATE UNIQUE INDEX questions_ref_key ON public.questions USING btree (ref)"
+   ]
+  },
+  {
+   "name": "test_forms",
+   "columns": [
+    {
+     "name": "test_id",
+     "type": "uuid",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "user_id",
+     "type": "uuid",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "sections",
+     "type": "jsonb",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "created_at",
+     "type": "timestamp with time zone",
+     "notnull": true,
+     "default": "now()"
+    },
+    {
+     "name": "attempt_no",
+     "type": "integer",
+     "notnull": true,
+     "default": "1"
+    }
+   ],
+   "constraints": [
+    {
+     "name": "test_forms_test_id_fkey",
+     "type": "f",
+     "def": "FOREIGN KEY (test_id) REFERENCES tests(id) ON DELETE CASCADE",
+     "ref": "tests"
+    },
+    {
+     "name": "test_forms_pkey",
+     "type": "p",
+     "def": "PRIMARY KEY (test_id, user_id, attempt_no)",
+     "ref": null
+    }
+   ],
+   "indexes": [
+    "CREATE UNIQUE INDEX test_forms_pkey ON public.test_forms USING btree (test_id, user_id, attempt_no)",
+    "CREATE INDEX test_forms_user ON public.test_forms USING btree (user_id)"
+   ]
+  },
+  {
+   "name": "test_openings",
+   "columns": [
+    {
+     "name": "id",
+     "type": "uuid",
+     "notnull": true,
+     "default": "gen_random_uuid()"
+    },
+    {
+     "name": "test_id",
+     "type": "uuid",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "batch_id",
+     "type": "uuid",
+     "notnull": false,
+     "default": null
+    },
+    {
+     "name": "opens_at",
+     "type": "timestamp with time zone",
+     "notnull": true,
+     "default": "now()"
+    },
+    {
+     "name": "closes_at",
+     "type": "timestamp with time zone",
+     "notnull": false,
+     "default": null
+    },
+    {
+     "name": "created_by",
+     "type": "uuid",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "created_at",
+     "type": "timestamp with time zone",
+     "notnull": true,
+     "default": "now()"
+    },
+    {
+     "name": "withdrawn_at",
+     "type": "timestamp with time zone",
+     "notnull": false,
+     "default": null
+    },
+    {
+     "name": "attempts",
+     "type": "integer",
+     "notnull": true,
+     "default": "1"
+    }
+   ],
+   "constraints": [
+    {
+     "name": "test_openings_attempts_check",
+     "type": "c",
+     "def": "CHECK (((attempts >= 1) AND (attempts <= 5)))",
+     "ref": null
+    },
+    {
+     "name": "test_openings_check",
+     "type": "c",
+     "def": "CHECK (((closes_at IS NULL) OR (closes_at > opens_at)))",
+     "ref": null
+    },
+    {
+     "name": "test_openings_test_id_fkey",
+     "type": "f",
+     "def": "FOREIGN KEY (test_id) REFERENCES tests(id) ON DELETE CASCADE",
+     "ref": "tests"
+    },
+    {
+     "name": "test_openings_pkey",
+     "type": "p",
+     "def": "PRIMARY KEY (id)",
+     "ref": null
+    }
+   ],
+   "indexes": [
+    "CREATE UNIQUE INDEX test_openings_pkey ON public.test_openings USING btree (id)",
+    "CREATE INDEX test_openings_test ON public.test_openings USING btree (test_id) WHERE (withdrawn_at IS NULL)"
+   ]
+  },
+  {
+   "name": "tests",
+   "columns": [
+    {
+     "name": "id",
+     "type": "uuid",
+     "notnull": true,
+     "default": "gen_random_uuid()"
+    },
+    {
+     "name": "type",
+     "type": "text",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "title",
+     "type": "text",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "status",
+     "type": "text",
+     "notnull": true,
+     "default": "'draft'::text"
+    },
+    {
+     "name": "timing",
+     "type": "text",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "minutes",
+     "type": "integer",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "negative",
+     "type": "numeric(4,3)",
+     "notnull": true,
+     "default": "0"
+    },
+    {
+     "name": "sections",
+     "type": "jsonb",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "slots",
+     "type": "jsonb",
+     "notnull": false,
+     "default": null
+    },
+    {
+     "name": "meta",
+     "type": "jsonb",
+     "notnull": true,
+     "default": "'{}'::jsonb"
+    },
+    {
+     "name": "created_by",
+     "type": "uuid",
+     "notnull": true,
+     "default": null
+    },
+    {
+     "name": "created_at",
+     "type": "timestamp with time zone",
+     "notnull": true,
+     "default": "now()"
+    },
+    {
+     "name": "updated_at",
+     "type": "timestamp with time zone",
+     "notnull": true,
+     "default": "now()"
+    },
+    {
+     "name": "published_at",
+     "type": "timestamp with time zone",
+     "notnull": false,
+     "default": null
+    }
+   ],
+   "constraints": [
+    {
+     "name": "tests_minutes_check",
+     "type": "c",
+     "def": "CHECK ((minutes > 0))",
+     "ref": null
+    },
+    {
+     "name": "tests_negative_check",
+     "type": "c",
+     "def": "CHECK (((negative >= (0)::numeric) AND (negative <= (1)::numeric)))",
+     "ref": null
+    },
+    {
+     "name": "tests_status_check",
+     "type": "c",
+     "def": "CHECK ((status = ANY (ARRAY['draft'::text, 'published'::text, 'archived'::text])))",
+     "ref": null
+    },
+    {
+     "name": "tests_timing_check",
+     "type": "c",
+     "def": "CHECK ((timing = ANY (ARRAY['total'::text, 'sections'::text])))",
+     "ref": null
+    },
+    {
+     "name": "tests_type_check",
+     "type": "c",
+     "def": "CHECK ((type = ANY (ARRAY['topic'::text, 'check'::text, 'full_mock'::text, 'company_mock'::text, 'final'::text])))",
+     "ref": null
+    },
+    {
+     "name": "tests_pkey",
+     "type": "p",
+     "def": "PRIMARY KEY (id)",
+     "ref": null
+    }
+   ],
+   "indexes": [
+    "CREATE UNIQUE INDEX tests_pkey ON public.tests USING btree (id)",
+    "CREATE INDEX tests_status ON public.tests USING btree (status, type)"
+   ]
+  }
+ ],
+ "migrations": [
+  "1700000000000_baseline",
+  "1700000000001_baseline_test",
+  "1700000000002_sample_questions",
+  "1700000000003_tests",
+  "1700000000004_parallel_samples",
+  "1700000000005_exams",
+  "1700000000006_attempts",
+  "1700000000007_screen_events"
+ ]
+}
