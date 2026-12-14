@@ -2,17 +2,25 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { formatDateIST, type BookmarkItem, type TopicCard } from '@nebriqo/shared';
 import { AccessCard } from '@/components/AccessCard';
-import { Chip } from '@/components/ui';
+import { ButtonLink, Chip } from '@/components/ui';
 import { Icon } from '@/components/Icon';
 import { getTopics, learnerContext, serverApi } from '@/lib/server-api';
 
 export const metadata: Metadata = { title: 'Lessons' };
 
-export default async function Lessons() {
-  const [{ me, access }, topics, bookmarks] = await Promise.all([learnerContext(), getTopics(), serverApi<BookmarkItem[]>('/v1/content/bookmarks')]);
+export default async function Lessons({ searchParams }: { searchParams: Promise<{ week?: string }> }) {
+  const [{ me, access }, topics, bookmarks, sp] = await Promise.all([
+    learnerContext(), getTopics(), serverApi<BookmarkItem[]>('/v1/content/bookmarks'), searchParams,
+  ]);
   const allowanceUsed = access.topicsPerWeek !== null && access.topicsStartedThisWeek >= access.topicsPerWeek;
   const opensOn = formatDateIST(access.weekResetsOn, { weekday: 'long' });
-  const weeks = [...new Set(topics.map((t) => t.week))];
+  const weeks = [...new Set(topics.map((t) => t.week))].sort((a, b) => a - b);
+  const asked = Number(sp.week);
+  const week = weeks.includes(asked) ? asked : (weeks[0] ?? 1);
+  const weekIndex = weeks.indexOf(week);
+  const weekTopics = topics.filter((t) => t.week === week);
+  const prev = weekIndex > 0 ? weeks[weekIndex - 1] : null;
+  const next = weekIndex >= 0 && weekIndex < weeks.length - 1 ? weeks[weekIndex + 1] : null;
 
   const chip = (t: TopicCard) => {
     if (t.lessonStatus === 'in_preparation') return <Chip kind="prep">In preparation</Chip>;
@@ -48,21 +56,34 @@ export default async function Lessons() {
           <h2 className="m-0 text-lg font-semibold">Your lessons will appear here</h2>
           <p className="m-0 text-[15px] text-slate">The first lessons for your goal are being added. Check back soon.</p>
         </section>
-      ) : weeks.map((w) => (
-        <section key={w} aria-labelledby={`w${w}`} className="flex flex-col gap-2">
-          <h2 id={`w${w}`} className="m-0 text-sm font-semibold text-slate">Week {w}</h2>
-          <ul className="m-0 flex list-none flex-col gap-2 p-0">
-            {topics.filter((t) => t.week === w).map((t) => (
-              <li key={t.id}>
-                <Link href={`/learn/${t.id}`} className="card flex min-h-16 items-center justify-between gap-3 px-4 py-3 no-underline hover:border-violet">
-                  <span className="flex min-w-0 flex-col"><span className="font-semibold">{t.name}</span><span className="text-[13px] text-slate">{t.track}</span></span>
-                  {chip(t)}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ))}
+      ) : (
+        <>
+          <section aria-labelledby={`w${week}`} className="flex flex-col gap-2">
+            <h2 id={`w${week}`} className="m-0 text-sm font-semibold text-slate">Week {week}</h2>
+            <ul className="m-0 flex list-none flex-col gap-2 p-0">
+              {weekTopics.map((t) => (
+                <li key={t.id}>
+                  <Link href={`/learn/${t.id}`} className="card flex min-h-16 items-center justify-between gap-3 px-4 py-3 no-underline hover:border-violet">
+                    <span className="flex min-w-0 flex-col"><span className="font-semibold">{t.name}</span><span className="text-[13px] text-slate">{t.track}</span></span>
+                    {chip(t)}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+          {weeks.length > 1 && (
+            <nav aria-label="Weeks" className="flex flex-wrap items-center justify-between gap-3 pb-2">
+              {prev != null
+                ? <ButtonLink href={`/learn?week=${prev}`} variant="secondary" icon="back">Week {prev}</ButtonLink>
+                : <span className="min-w-[7rem]" aria-hidden="true" />}
+              <p className="m-0 text-[14px] font-semibold text-slate">Week {weekIndex + 1} of {weeks.length}</p>
+              {next != null
+                ? <ButtonLink href={`/learn?week=${next}`} variant="secondary">Week {next}<Icon name="arrow" size={18} /></ButtonLink>
+                : <span className="min-w-[7rem]" aria-hidden="true" />}
+            </nav>
+          )}
+        </>
+      )}
     </div>
   );
 }

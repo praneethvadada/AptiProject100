@@ -17,7 +17,7 @@ export function ageOn(dob: Date, on: Date = new Date()): number {
   return age;
 }
 
-/** Monday 00:00 India time of the week containing `d`, as a UTC Date. Used for the free plan's weekly topic allowance. */
+/** Sunday 00:00 India time of the week containing `d`, as a UTC Date. Used for the free plan's weekly topic allowance. */
 export function weekStartIST(d: Date = new Date()): Date {
   const ist = new Date(d.getTime() + 330 * 60_000);
   const day = (ist.getUTCDay() + 6) % 7; // Monday = 0
