@@ -29,7 +29,7 @@ const stamp = `e2e${Date.now().toString().slice(-7)}`;
   };
   const AUTHOR = await newStaff('content_author', 'Temp Author');
   const REVIEWER = await newStaff('content_reviewer', 'Temp Reviewer');
-  const TRAINER = await login(DUMMY.STAFF.trainer, DUMMY.PASSWORD);
+  const TRAINER = await login(DUMMY.STAFF.trainer, DUMMY.PASSWORDS.trainer);
   const S = (p, token, method = 'GET', body) => call(`/api/author-editing${p}`, { token, method, body });
   const act = (id, action, token, body = {}) => S(`/items/${id}/${action}`, token, 'POST', body);
   const quiz = (sql) => psql('quizpractice-service-db', 'quizpractice_db', sql);

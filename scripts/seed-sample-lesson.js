@@ -34,7 +34,7 @@ const login = async (email, password) => {
 
 (async () => {
   const admin = await login(env.ADMIN_EMAIL, env.ADMIN_PASSWORD);
-  const reviewer = await login(DUMMY.STAFF.reviewer, DUMMY.PASSWORD);
+  const reviewer = await login(DUMMY.STAFF.reviewer, DUMMY.PASSWORDS.reviewer);
   const have = await call(`/author-editing/items?topic=${TOPIC}&limit=100`, 'GET', admin);
   if (have.status !== 200) throw new Error(`The content studio is not reachable (${have.status}). Is the stack running?`);
   const existing = [];

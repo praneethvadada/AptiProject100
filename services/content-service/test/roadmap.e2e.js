@@ -15,7 +15,7 @@ const topic = (code, week, prerequisites = [], extra = {}) => ({ code, name: `Te
 
 (async () => {
   const A = (await call('auth', 'POST', '/login', null, { email: env.ADMIN_EMAIL, password: env.ADMIN_PASSWORD })).json.accessToken;
-  const T = (await call('auth', 'POST', '/login', null, { email: DUMMY.STAFF.trainer, password: DUMMY.PASSWORD })).json.accessToken;
+  const T = (await call('auth', 'POST', '/login', null, { email: DUMMY.STAFF.trainer, password: DUMMY.PASSWORDS.trainer })).json.accessToken;
   // Deleted in this order so nothing goes while another temporary topic still needs it.
   const slugs = ['temp-n905', 'temp-n903', 'temp-n904', 'temp-n902', 'temp-n901'];
   const cleanup = async () => { for (const s of slugs) await content('DELETE', `/admin/roadmap/topics/${s}`, A); };

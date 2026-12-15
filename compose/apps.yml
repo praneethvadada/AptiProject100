@@ -31,7 +31,7 @@ services:
   api-gateway:
     build: ./gateway
     ports:
-      - "${GATEWAY_PORT:-18080}:8080"
+      - "${GATEWAY_BIND:-0.0.0.0}:${GATEWAY_PORT:-18080}:8080"
     environment:
       PORT: 8080
       JWT_SECRET: ${JWT_SECRET:-dev-only-change-me}

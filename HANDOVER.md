@@ -7,6 +7,7 @@ Written 27 November 2026. Read this once, top to bottom. It takes about 20 minut
 | [docs/STATUS.md](docs/STATUS.md) | What is built and what is missing, page by page, for every role |
 | [Tasks.md](Tasks.md) | The task list with requirement IDs. Its progress paragraph is the running log |
 | [docs/contracts/](docs/contracts/) | One file per service: calls, rules, choices still to be confirmed |
+| [docs/DEPLOY-VPS.md](docs/DEPLOY-VPS.md) | Putting the demo on a VPS over plain http, every command |
 | [CLAUDE.md](CLAUDE.md) | Rules for an AI assistant working here (also a short checklist for people) |
 | [docs/HANDOVER-PROMPT.md](docs/HANDOVER-PROMPT.md) | A ready prompt to start an AI assistant on this project |
 
@@ -58,11 +59,11 @@ The script creates `.env` from `.env.example`, builds and starts 17 containers, 
 
 | Role | Email | Password |
 |---|---|---|
-| Admin | `admin1@gmail.com` (`ADMIN_EMAIL`) | `ADMIN_PASSWORD` in your `.env` |
-| Trainer | `trainer1@gmail.com` | `PASSWORD` in `scripts/dummy-accounts.js` |
-| Content author | `author1@gmail.com` | the same |
-| Content reviewer | `reviewer1@gmail.com` | the same |
-| Programme coordinator | `coordinator1@gmail.com` | the same |
+| Admin | `admin1@gmail.com` (`ADMIN_EMAIL`) | `ADMIN_PASSWORD` in your `.env` (`scripts/dummy-accounts.js` lists the demo value) |
+| Trainer | `trainer1@gmail.com` | `PASSWORDS.trainer` in `scripts/dummy-accounts.js` |
+| Content author | `author1@gmail.com` | `PASSWORDS.author`, same file |
+| Content reviewer | `reviewer1@gmail.com` | `PASSWORDS.reviewer` |
+| Programme coordinator | `coordinator1@gmail.com` | `PASSWORDS.coordinator` |
 
 These are made-up development logins on real-looking addresses. Replace them before the app is shared.
 

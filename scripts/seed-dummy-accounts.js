@@ -7,7 +7,7 @@ const env = Object.fromEntries(fs.readFileSync(path.join(__dirname, '..', '.env'
 const GATEWAY = `http://localhost:${env.GATEWAY_PORT || 18080}`;
 const BASE = `${GATEWAY}/api/auth`;
 const DEMO = { college: 'Campus Vijayawada', branch: 'PO-2027 Section B', batch: 'PO-2027 Section B', roll: 'DEMO-001', name: 'Dummy Student', mobile: '9000000001', born: '2004-05-10' };
-const { PASSWORD, STAFF } = require('./dummy-accounts');
+const { PASSWORDS, STAFF } = require('./dummy-accounts');
 
 const api = async (method, p, token, body) => {
   const r = await fetch(BASE + p, { method, headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
@@ -20,13 +20,13 @@ const api = async (method, p, token, body) => {
   const A = login.json.accessToken;
 
   const staff = [
-    ['content_author', 'Dummy Author', STAFF.author],
-    ['content_reviewer', 'Dummy Reviewer', STAFF.reviewer],
-    ['programme_coordinator', 'Dummy Coordinator', STAFF.coordinator],
-    ['trainer', 'Dummy Trainer', STAFF.trainer],
+    ['content_author', 'Dummy Author', STAFF.author, 'author'],
+    ['content_reviewer', 'Dummy Reviewer', STAFF.reviewer, 'reviewer'],
+    ['programme_coordinator', 'Dummy Coordinator', STAFF.coordinator, 'coordinator'],
+    ['trainer', 'Dummy Trainer', STAFF.trainer, 'trainer'],
   ];
-  for (const [role, fullName, email] of staff) {
-    const r = await api('POST', '/admin/users', A, { role, fullName, email, password: PASSWORD });
+  for (const [role, fullName, email, key] of staff) {
+    const r = await api('POST', '/admin/users', A, { role, fullName, email, password: PASSWORDS[key] });
     console.log(`${role.padEnd(22)} ${email.padEnd(24)} ${r.status === 201 ? 'created' : r.json.code === 'EMAIL_TAKEN' ? 'already there' : `FAILED ${r.status} ${r.json.error}`}`);
   }
 
@@ -66,6 +66,6 @@ const api = async (method, p, token, body) => {
     console.log(`student                ${DEMO.roll}, mobile ${DEMO.mobile}   joined`);
   } else console.log(`student                ${DEMO.roll}, mobile ${DEMO.mobile}   already joined`);
 
-  console.log(`\nStaff sign in with email and password. All dummy passwords: ${PASSWORD}`);
+  console.log(`\nStaff sign in with email and password (see scripts/dummy-accounts.js).`);
   console.log('The student signs in with the mobile number; read the code at <student app>/v1/dev/last-otp?destination=<mobile>');
 })().catch((e) => { console.error(e.message); process.exit(1); });

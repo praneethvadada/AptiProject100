@@ -21,7 +21,7 @@ const open = (t, body) => call('/api/analyticsprogress/openings', 'POST', t, bod
 
 (async () => {
   const A = (await call('/api/auth/login', 'POST', null, { email: env.ADMIN_EMAIL, password: env.ADMIN_PASSWORD })).json.accessToken;
-  const T = (await call('/api/auth/login', 'POST', null, { email: DUMMY.STAFF.trainer, password: DUMMY.PASSWORD })).json.accessToken;
+  const T = (await call('/api/auth/login', 'POST', null, { email: DUMMY.STAFF.trainer, password: DUMMY.PASSWORDS.trainer })).json.accessToken;
   const trainerId = psql('auth-service-db', 'auth_db', `select id from users where email='${DUMMY.STAFF.trainer}'`);
   const students = psql('auth-service-db', 'auth_db', "select id, batch_id, right(mobile, 10) from users where role='student' and batch_id is not null order by created_at").split('\n').map((l) => l.split('|'));
   const [studentId, batchId, mobile] = students[0];

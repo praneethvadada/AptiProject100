@@ -21,7 +21,7 @@ const target = (j, slug) => j.targets.find((t) => t.slug === slug);
 
 (async () => {
   const A = (await call('auth', 'POST', '/login', null, { email: env.ADMIN_EMAIL, password: env.ADMIN_PASSWORD })).json.accessToken;
-  const T = (await call('auth', 'POST', '/login', null, { email: DUMMY.STAFF.trainer, password: DUMMY.PASSWORD })).json.accessToken;
+  const T = (await call('auth', 'POST', '/login', null, { email: DUMMY.STAFF.trainer, password: DUMMY.PASSWORDS.trainer })).json.accessToken;
   const row = sh('docker', ['compose', 'exec', '-T', 'auth-service-db', 'psql', '-U', 'postgres', '-d', 'auth_db', '-At', '-F', ' ', '-c', "select id, batch_id from users where role='student' and batch_id is not null limit 1"]).split(' ');
   const [studentId, batchId] = row.length === 2 ? row : [null, null];
 

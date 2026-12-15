@@ -19,7 +19,7 @@ const shape = (p) => ({ name: p.name, secondsPerQuestion: p.secondsPerQuestion, 
 
 (async () => {
   const A = (await call('auth', 'POST', '/login', null, { email: env.ADMIN_EMAIL, password: env.ADMIN_PASSWORD })).json.accessToken;
-  const T = (await call('auth', 'POST', '/login', null, { email: DUMMY.STAFF.trainer, password: DUMMY.PASSWORD })).json.accessToken;
+  const T = (await call('auth', 'POST', '/login', null, { email: DUMMY.STAFF.trainer, password: DUMMY.PASSWORDS.trainer })).json.accessToken;
   await content('DELETE', '/admin/company-patterns/TESTCO', A); // a previous run that stopped half way
   await content('PUT', '/admin/settings', A, { level: 'company', scopeId: 'TESTCO', values: { 'target.percentages': null } });
 
