@@ -73,7 +73,7 @@ function Problem({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
 }
 const Loading = () => <div aria-busy="true" aria-label="Loading"><div className="skeleton" /><div className="skeleton" /></div>;
 
-type TopicLite = { slug: string; name: string; subject: string; week: number; position: number; status: 'ready' | 'in_preparation'; targetSeconds: number; prerequisites: string[]; unlocks: string[]; chunkCount: number };
+type TopicLite = { slug: string; code?: string; trackCode: string; name: string; subject: string; week: number; position: number; status: 'ready' | 'in_preparation'; targetSeconds: number; prerequisites: string[]; unlocks: string[]; chunkCount: number };
 const PACE_PHRASE: Record<string, string> = { learning: 'Learning pace', steady: 'Steady pace', test: 'Test pace', exam_ready: 'Exam-ready pace' };
 const pacePhrase = (stage?: string) => PACE_PHRASE[stage ?? 'steady'] ?? 'Steady pace';
 type Prog = { slug: string; status: Status; locked: boolean; answered: number; lessonChunksViewed: number; lessonCompleted: boolean };
@@ -242,36 +242,77 @@ function Constellation() {
   );
 }
 
+/** The star map: one row for each track, one column for each week, so every topic has its own place and nothing overlaps.
+ *  Stars carry their code (F1, Q8); the full name shows for the picked topic and as a tooltip. Faint lines join each topic to those it
+ *  needs, bright ones for the picked topic. */
+const TRACK_ORDER = ['F', 'Q', 'L', 'N', 'V', 'D'];
 function StarMap({ topics, byslug, selected, onSelect }: { topics: TopicLite[]; byslug: Map<string, Prog>; selected: string; onSelect: (s: string) => void }) {
-  const W = 900, H = 470, maxWeek = Math.max(...topics.map((t) => t.week));
-  const pos = useMemo(() => {
-    const m = new Map<string, { x: number; y: number }>();
-    for (let w = 1; w <= maxWeek; w++) {
-      const list = topics.filter((t) => t.week === w);
-      list.forEach((t, i) => m.set(t.slug, { x: 70 + ((w - 1) / Math.max(maxWeek - 1, 1)) * (W - 140), y: 70 + ((i + 0.5) / list.length) * (H - 150) + ((hash(t.slug) % 36) - 18) }));
+  const GUTTER = 104, COL = 76, TOP = 34, STEP = 26, PAD = 22;
+  const maxWeek = Math.max(...topics.map((t) => t.week));
+  const W = GUTTER + maxWeek * COL + 12;
+  const { lanes, pos, H } = useMemo(() => {
+    const codes = [...new Set(topics.map((t) => t.trackCode))].sort((a, b) => (TRACK_ORDER.indexOf(a) + 99) % 99 - (TRACK_ORDER.indexOf(b) + 99) % 99 || a.localeCompare(b));
+    const pos = new Map<string, { x: number; y: number }>();
+    const lanes: { code: string; name: string; y: number; h: number }[] = [];
+    let y = TOP;
+    for (const code of codes) {
+      const mine = topics.filter((t) => t.trackCode === code);
+      const perCell = (w: number) => mine.filter((t) => t.week === w).sort((a, b) => a.position - b.position);
+      const rowsNeeded = Math.max(1, ...Array.from({ length: maxWeek }, (_, i) => Math.ceil(perCell(i + 1).length / 3)));
+      const h = PAD * 2 + (rowsNeeded - 1) * STEP;
+      for (let w = 1; w <= maxWeek; w++) {
+        const list = perCell(w);
+        list.forEach((t, i) => {
+          const row = Math.floor(i / 3), inRow = Math.min(3, list.length - row * 3);
+          pos.set(t.slug, { x: GUTTER + (w - 0.5) * COL + (i % 3 - (inRow - 1) / 2) * 22, y: y + PAD + row * STEP });
+        });
+      }
+      lanes.push({ code, name: mine[0]!.subject.split(' ')[0]!, y, h });
+      y += h;
     }
-    return m;
+    return { lanes, pos, H: y + 8 };
   }, [topics, maxWeek]);
   const colour = (s: string) => { const p = byslug.get(s)!; return NODE_COLOR[p.locked ? 'locked' : p.status]; };
+  const sel = topics.find((t) => t.slug === selected);
+  const near = new Set<string>(sel ? [sel.slug, ...sel.prerequisites, ...sel.unlocks] : []);
+  const label = sel && pos.get(sel.slug);
+  const pill = sel ? Math.min(sel.name.length * 6.6 + 18, 260) : 0;
+  const px = label ? Math.max(pill / 2 + 4, Math.min(W - pill / 2 - 4, label.x)) : 0;
+  const py = label ? (label.y > TOP + 40 ? label.y - 30 : label.y + 18) : 0;
   return (
     <div className="starmap">
       <svg viewBox={`0 0 ${W} ${H}`} role="group" aria-label="Star map of topics">
+        {Array.from({ length: maxWeek }, (_, i) => <text key={i} x={GUTTER + (i + 0.5) * COL} y={20} textAnchor="middle" style={{ fontSize: 11, fill: '#8b94b2', fontWeight: 600 }}>Wk {i + 1}</text>)}
+        {lanes.map((ln) => (
+          <g key={ln.code}>
+            <line x1={8} x2={W - 8} y1={ln.y} y2={ln.y} stroke="#2a3158" strokeWidth="1" />
+            <text x={10} y={ln.y + ln.h / 2 + 4} style={{ fontSize: 12, fontWeight: 700, fill: '#c9cff0' }}>{ln.name}</text>
+          </g>
+        ))}
         {topics.flatMap((t) => t.prerequisites.map((r) => {
-          const a = pos.get(r)!, b = pos.get(t.slug)!;
-          const locked = byslug.get(t.slug)!.locked;
-          return <line key={`${r}-${t.slug}`} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={locked ? '#4a4f9c' : '#6a5fe0'} strokeWidth="2" strokeDasharray={locked ? '5 6' : undefined} />;
+          const a = pos.get(r), b = pos.get(t.slug);
+          if (!a || !b) return null;
+          const hot = !!sel && (r === sel.slug || t.slug === sel.slug);
+          return <line key={`${r}-${t.slug}`} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={hot ? '#a99bff' : '#6a5fe0'} strokeWidth={hot ? 2.2 : 1} opacity={hot ? 1 : 0.13} />;
         }))}
         {topics.map((t) => {
           const p = pos.get(t.slug)!, on = t.slug === selected, st = byslug.get(t.slug)!;
           return (
-            <g key={t.slug} role="button" tabIndex={0} aria-label={`${t.name}, ${st.locked ? 'locked' : st.status.replace('_', ' ')}`} aria-pressed={on}
+            <g key={t.slug} role="button" tabIndex={0} aria-label={`${t.code ?? ''} ${t.name}, ${st.locked ? 'locked' : st.status.replace('_', ' ')}`} aria-pressed={on}
               onClick={() => onSelect(t.slug)} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), onSelect(t.slug))}>
-              <circle cx={p.x} cy={p.y} r={26} fill="transparent" />
-              <circle cx={p.x} cy={p.y} r={on ? 13 : 9} fill={colour(t.slug)} stroke={on ? '#fff' : 'none'} strokeWidth="3" />
-              <text x={p.x} y={p.y + 30} textAnchor="middle">{shortName(t.name)}</text>
+              <title>{`${t.code ? t.code + ' · ' : ''}${t.name}`}</title>
+              <circle cx={p.x} cy={p.y} r={16} fill="transparent" />
+              <circle cx={p.x} cy={p.y} r={on ? 11 : 7.5} fill={colour(t.slug)} stroke={on ? '#fff' : near.has(t.slug) ? '#a99bff' : 'none'} strokeWidth={on ? 3 : 2} />
+              <text x={p.x} y={p.y + (on ? 24 : 20)} textAnchor="middle" style={{ fontSize: 10.5, fill: on || near.has(t.slug) ? '#fff' : '#aab2d6', fontWeight: on ? 700 : 500 }}>{t.code ?? ''}</text>
             </g>
           );
         })}
+        {sel && label && (
+          <g pointerEvents="none">
+            <rect x={px - pill / 2} y={py - 12} width={pill} height={24} rx={12} fill="#fff" opacity={0.97} />
+            <text x={px} y={py + 4} textAnchor="middle" style={{ fontSize: 12, fontWeight: 700, fill: '#10142f' }}>{sel.name.length > 38 ? `${sel.name.slice(0, 36)}…` : sel.name}</text>
+          </g>
+        )}
       </svg>
     </div>
   );

@@ -62,16 +62,21 @@ function Detail({ t, byId, onPick, onClose, requiredLevel }: { t: RoadmapTopic; 
 /** The map: one column per track, one row per week, time running down the page. Lines run from a topic to those it opens. */
 function Map({ roadmap, track, selected, onSelect }: { roadmap: RoadmapView; track: string; selected: string | null; onSelect: (id: string | null) => void }) {
   const order = roadmap.tracks.map((t) => t.code);
-  const L = useMemo(() => layoutRoadmap(roadmap.topics, order), [roadmap.topics]); // eslint-disable-line react-hooks/exhaustive-deps
+  // One track on its own is laid out on its own: small enough to see whole, with no empty weeks. "All" shows every track side by side.
+  const shown = useMemo(() => (track === 'all' ? roadmap.topics : roadmap.topics.filter((t) => t.trackCode === track)), [roadmap.topics, track]);
+  const L = useMemo(() => layoutRoadmap(shown, order, { top: 58 }), [shown]); // eslint-disable-line react-hooks/exhaustive-deps
+  const one = track !== 'all';
   const byId = useMemo(() => new globalThis.Map(roadmap.topics.map((t) => [t.id, t])), [roadmap.topics]);
   const sel = selected ? byId.get(selected) : null;
   const near = new Set<string>(sel ? [sel.id, ...sel.prerequisites, ...sel.opens] : []);
   const { nodeW, nodeH } = L.opts;
-  const phaseAt = new globalThis.Map(roadmap.phases.map((p) => [p.fromWeek, p.name]));
+  const phaseOf = (w: number) => roadmap.phases.find((p) => p.fromWeek <= w && w <= p.toWeek)?.name;
 
   return (
     <div className="card overflow-x-auto overscroll-x-contain p-2" tabIndex={0} aria-label="Roadmap map. Scroll sideways to see every track.">
-      <svg width={L.width} height={L.height} viewBox={`0 0 ${L.width} ${L.height}`} role="group" aria-label="Roadmap map" className="block">
+      {!one && <p className="m-0 mb-1 px-1 text-[13px] text-slate">Scroll sideways to see every track, or pick one track above. Tap a topic to see its links.</p>}
+      {one && <p className="m-0 mb-1 px-1 text-[13px] text-slate">Tap a topic to see what it needs and what it opens.</p>}
+      <svg width={one ? '100%' : L.width} viewBox={`0 0 ${L.width} ${L.height}`} role="group" aria-label="Roadmap map" className="mx-auto block" style={one ? { maxWidth: Math.max(L.width, 320) * 1.15 } : undefined}>
         <defs>
           <marker id="rm-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L8 4L0 8z" fill="#94A3B8" /></marker>
           <marker id="rm-arrow-hot" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="#5B36D1" /></marker>
@@ -79,28 +84,26 @@ function Map({ roadmap, track, selected, onSelect }: { roadmap: RoadmapView; tra
         {L.lanes.map((ln) => (
           <g key={ln.code}>
             <text x={ln.x + ln.width / 2} y={16} textAnchor="middle" className="fill-ink" style={{ font: '700 12px Inter Variable, system-ui, sans-serif' }}>{SHORT[ln.code] ?? ln.code}</text>
-            <rect x={ln.x} y={24} width={ln.width} height={3} rx={1.5} fill={LANE[ln.code] ?? '#526078'} opacity={track === 'all' || track === ln.code ? 1 : 0.3} />
+            <rect x={ln.x} y={24} width={ln.width} height={3} rx={1.5} fill={LANE[ln.code] ?? '#526078'} />
           </g>
         ))}
-        {L.rows.map((r) => (
+        {L.rows.map((r, i) => (
           <g key={r.week}>
             <line x1={0} x2={L.width} y1={r.y - L.opts.gapY / 2} y2={r.y - L.opts.gapY / 2} stroke="#E2E8F0" strokeWidth={1} />
             <text x={4} y={r.y + nodeH / 2 - 2} className="fill-slate" style={{ font: '600 11px Inter Variable, system-ui, sans-serif' }}>Wk {r.week}</text>
-            {phaseAt.get(r.week) && <text x={4} y={r.y - L.opts.gapY / 2 - 3} className="fill-violet" style={{ font: '700 9.5px Inter Variable, system-ui, sans-serif', letterSpacing: '.04em' }}>{phaseAt.get(r.week)!.toUpperCase()}</text>}
+            {phaseOf(r.week) && phaseOf(r.week) !== (i > 0 ? phaseOf(L.rows[i - 1]!.week) : undefined) && <text x={4} y={r.y - L.opts.gapY / 2 - 4} className="fill-violet" style={{ font: '700 9.5px Inter Variable, system-ui, sans-serif', letterSpacing: '.04em' }}>{phaseOf(r.week)!.toUpperCase()}</text>}
           </g>
         ))}
-        {roadmap.topics.flatMap((t) => t.prerequisites.map((p) => ({ from: p, to: t.id }))).map((e) => {
+        {sel && shown.flatMap((t) => t.prerequisites.map((p) => ({ from: p, to: t.id }))).filter((e) => e.from === sel.id || e.to === sel.id).map((e) => {
           const a = L.pos[e.from], b = L.pos[e.to];
           if (!a || !b) return null;
-          const hot = !!sel && (e.from === sel.id || e.to === sel.id);
-          return <path key={`${e.from}>${e.to}`} d={edgePath(a, b, L.opts)} fill="none" stroke={hot ? '#5B36D1' : '#CBD5E1'} strokeWidth={hot ? 2.4 : 1.1} opacity={sel && !hot ? 0.25 : 1} markerEnd={`url(#${hot ? 'rm-arrow-hot' : 'rm-arrow'})`} />;
+          return <path key={`${e.from}>${e.to}`} d={edgePath(a, b, L.opts)} fill="none" stroke="#5B36D1" strokeWidth={2.4} markerEnd="url(#rm-arrow-hot)" />;
         })}
-        {roadmap.topics.map((t) => {
+        {shown.map((t) => {
           const p = L.pos[t.id];
           if (!p) return null;
           const l = lookOf(t);
-          const out = track !== 'all' && t.trackCode !== track;
-          const dim = (!!sel && !near.has(t.id)) || out;
+          const dim = !!sel && !near.has(t.id);
           const on = t.id === selected;
           return (
             <g key={t.id} transform={`translate(${p.x},${p.y})`} role="button" tabIndex={0} aria-pressed={on} opacity={dim ? 0.35 : 1} className="cursor-pointer"

@@ -246,7 +246,7 @@ a.pill { text-decoration: none; }
 .week .head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; } .week .here-tag { background: #fff; color: var(--primary); font-weight: 600; padding: 6px 16px; border-radius: 999px; }
 .week .chips-row { display: flex; flex-wrap: wrap; gap: 10px; }
 .starmap { background: var(--navy); border-radius: 24px; overflow-x: auto; margin-bottom: 14px; }
-.starmap svg { display: block; min-width: 680px; width: 100%; height: auto; } .starmap text { fill: #d6daf0; font-size: 12.5px; font-family: var(--font-body); } .starmap g[role='button'] { cursor: pointer; }
+.starmap svg { display: block; min-width: 820px; width: 100%; height: auto; } .starmap text { fill: #d6daf0; font-size: 12.5px; font-family: var(--font-body); } .starmap g[role='button'] { cursor: pointer; }
 .sel-card { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
 .sel-card h2 { margin-bottom: 8px; }
 .kv { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; } .kv small { color: var(--muted); display: block; } .kv b { font-family: var(--font-body); font-size: 1.3rem; }
@@ -330,7 +330,6 @@ select.input { appearance: auto; }
 .two-col { display: grid; gap: 16px; } .options { display: grid; gap: 12px; } .options .option { margin-bottom: 0; }
 .reader, .practice-wrap { max-width: 860px; margin: 0 auto; width: 100%; } .practice-wrap { max-width: 1040px; }
 @media (min-width: 1000px) {
-  .map-grid { grid-template-columns: minmax(0, 2fr) minmax(300px, 1fr); align-items: start; gap: 24px; } .map-grid .side-col { position: sticky; top: 92px; }
   .two-col { grid-template-columns: minmax(0, 1.5fr) minmax(300px, 1fr); align-items: start; gap: 24px; } .two-col .cta-card { position: sticky; top: 92px; }
   .options { grid-template-columns: 1fr 1fr; } .qstem { font-size: 2rem; }
   .lesson .body, .callout { font-size: 1.3rem; }
@@ -423,3 +422,7 @@ table.heatgrid { min-width: 0; width: auto; }
 .qopts li.right .votebar span { background: var(--teal); }
 .liveactions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
 .timerpick { display: flex; gap: 8px; align-items: center; color: var(--muted); font-size: .92rem; flex-wrap: wrap; } .timerpick .input { width: auto; }
+/* The star map is wide: the topic card goes beside it only on a big screen, otherwise below it. */
+@media (min-width: 1500px) {
+  .map-grid { grid-template-columns: minmax(0, 2fr) minmax(300px, 1fr); align-items: start; gap: 24px; } .map-grid .side-col { position: sticky; top: 92px; }
+}
