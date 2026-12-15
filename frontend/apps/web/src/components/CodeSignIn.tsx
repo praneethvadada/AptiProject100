@@ -104,6 +104,11 @@ export function CodeSignIn({ onVerified, initialChannel = 'sms', intro, sendLabe
         </p>
       </div>
       <OtpInput value={code} onChange={setCode} onComplete={(c) => void verify(c)} error={error?.code === 'otp_wrong_code'} disabled={busy} describedBy="sent-to" />
+      {sent.devCode && (
+        <Banner kind="info" title="Test mode: no SMS is sent" action={<Button variant="secondary" disabled={busy} onClick={() => { setCode(sent.devCode!); void verify(sent.devCode!); }}>Use this code</Button>}>
+          Your code is <b className="tabular-nums tracking-widest">{sent.devCode}</b>.
+        </Banner>
+      )}
       {error && (
         <Banner kind="err" title={error.code === 'otp_wrong_code' ? 'That code does not match' : error.code === 'otp_expired' ? 'That code has expired' : 'Something went wrong'}
           action={error.code === 'otp_expired' ? <Button variant="secondary" onClick={() => void send()}>Send a new code</Button> : undefined}>

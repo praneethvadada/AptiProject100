@@ -36,7 +36,8 @@ async function sendOtp(channel, target, text = (c) => `Your NEBRIQO code is ${c}
   }
   const sent = (await query(
     "SELECT count(*)::int AS n FROM otp_codes WHERE channel=$1 AND target=$2 AND created_at > now() - interval '1 hour'", [channel, target])).rows[0].n;
-  if (sent >= MAX_SENDS_PER_HOUR) throw new ApiError(429, 'OTP_TOO_MANY_SENDS', 'Too many codes requested. Try again in an hour.');
+  // The hourly cap protects SMS cost and people's phones; in development mode nothing is sent, so a demo is not held up by it.
+  if (!DEV_MODE && sent >= MAX_SENDS_PER_HOUR) throw new ApiError(429, 'OTP_TOO_MANY_SENDS', 'Too many codes requested. Try again in an hour.');
 
   const code = String(crypto.randomInt(0, 1_000_000)).padStart(6, '0');
   await query('UPDATE otp_codes SET consumed_at = now() WHERE channel=$1 AND target=$2 AND consumed_at IS NULL', [channel, target]);

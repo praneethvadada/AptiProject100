@@ -13,6 +13,8 @@ export const OtpResponse = z.object({
   masked: z.string(),
   expiresInSeconds: z.number(),
   resendAfterSeconds: z.number(),
+  /** Only when the server runs in development mode (no SMS provider): the code itself, for the screen to show. */
+  devCode: z.string().optional(),
 });
 export type OtpResponse = z.infer<typeof OtpResponse>;
 

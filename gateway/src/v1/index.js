@@ -203,6 +203,8 @@ router.post('/auth/otp', h(async (req, res) => {
   res.json({
     challengeId: jwt.sign({ ch: channel, t: target, n: crypto.randomBytes(6).toString('hex') }, `${SECRET}:otp`, { expiresIn: '10m' }),
     masked: channel === 'email' ? maskEmail(target) : maskMobile(target), expiresInSeconds: r.json.expiresInSec, resendAfterSeconds: r.json.resendAfterSec,
+    // Development only (OTP_DEV_MODE): there is no SMS provider, so the sign-in screen can show the code itself.
+    ...(DEV && r.json.devOtp ? { devCode: r.json.devOtp } : {}),
   });
 }));
 
